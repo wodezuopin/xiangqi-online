@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中国象棋 · 楚河汉界</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="brand">
+      <div class="seal" aria-hidden="true">棋</div>
+      <div class="brand-text">
+        <h1>中国象棋</h1>
+        <p>楚河汉界 · 联网对弈</p>
+      </div>
+      <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true" title="开关对局音效">♪ 音效</button>
+    </header>
+
+    <main class="layout">
+      <section class="board-card" id="boardCard">
+        <div class="board-stage">
+          <canvas id="board" width="600" height="660" aria-label="中国象棋棋盘"></canvas>
+          <div class="check-flash" id="checkFlash" aria-hidden="true">将 军</div>
+          <div class="result-backdrop" id="resultOverlay" hidden>
+            <div class="result-card" role="dialog" aria-modal="false" aria-labelledby="resultTitle">
+              <p class="result-kicker" id="resultKicker">对局结束</p>
+              <h2 id="resultTitle">红方胜</h2>
+              <p class="result-sub" id="resultSub">将死</p>
+              <div class="result-actions">
+                <button class="btn primary" id="resultPrimary" type="button">新对局</button>
+                <button class="btn" id="resultSecondary" type="button">关闭</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-head">
+          <div class="mode-switch" id="modeSwitch" role="group" aria-label="对局模式">
+            <button type="button" data-mode="local" class="active">本地双人</button>
+            <button type="button" data-mode="ai">人机</button>
+            <button type="button" data-mode="online">联网</button>
+          </div>
+        </div>
+
+        <div class="room-card" id="roomCard" hidden>
+          <div class="room-head">
+            <span class="room-label">房间</span>
+            <b class="room-code" id="roomCode">-----</b>
+            <span class="conn-dot" id="connDot" data-status="idle" title="未连接"></span>
+          </div>
+          <div class="room-players" id="roomPlayers"></div>
+          <div class="room-actions">
+            <button class="btn tiny primary" id="copyInvite" type="button">复制邀请</button>
+            <button class="btn tiny danger" id="resign" type="button" hidden>认输</button>
+            <button class="btn tiny ghost" id="leaveRoom" type="button">退出</button>
+          </div>
+          <p class="room-hint" id="roomHint">把邀请链接发给朋友</p>
+        </div>
+
+        <div class="turn-card" id="turnCard">
+          <span class="turn-dot" id="turnDot"></span>
+          <div>
+            <p class="eyebrow">当前回合</p>
+            <p class="turn" id="turnText">红方走棋</p>
+          </div>
+        </div>
+
+        <p class="status" id="statusText">点击红方棋子开始对局</p>
+
+        <div class="controls" id="localControls">
+          <div class="buttons">
+            <button id="newGame" class="btn primary" type="button">新对局</button>
+            <button id="undo" class="btn" type="button" disabled>悔棋</button>
+          </div>
+        </div>
+        <div class="controls" id="onlineControls" hidden>
+          <div class="buttons single">
+            <button id="rematch" class="btn primary" type="button" hidden>再来一局</button>
+          </div>
+        </div>
+
+        <div class="tabs" id="tabs" role="tablist" aria-label="棋谱与聊天">
+          <button type="button" class="tab active" data-tab="history" role="tab" aria-selected="true">棋谱 <span class="move-count" id="moveCount">0 手</span></button>
+          <button type="button" class="tab" data-tab="chat" id="chatTab" role="tab" aria-selected="false" hidden>聊天 <span class="badge" id="chatBadge" hidden>0</span></button>
+        </div>
+
+        <div class="tab-panes">
+          <section class="tab-pane history" id="historyPane" role="tabpanel">
+            <ol class="move-list" id="moveList"></ol>
+            <p class="empty-hint" id="emptyHint">尚未落子</p>
+          </section>
+          <section class="tab-pane chat" id="chatPane" role="tabpanel" hidden>
+            <div class="chat-log" id="chatLog" aria-live="polite"></div>
+            <form class="chat-form" id="chatForm">
+              <input id="chatInput" maxlength="300" placeholder="和对手聊两句…" autocomplete="off" />
+              <button class="btn send" id="chatSend" type="submit">发送</button>
+            </form>
+          </section>
+        </div>
+
+        <p class="hint" id="hint">点击己方棋子选中，再点击绿色标记处落子；点击其他己方棋子可切换选择。</p>
+      </aside>
+    </main>
+
+    <footer class="foot">本地双人 · 人机 · 联网对战</footer>
+  </div>
+
+  <div class="modal-backdrop" id="lobby" hidden>
+    <div class="lobby-card" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">
+      <div class="lobby-head">
+        <div class="seal small" aria-hidden="true">联</div>
+        <div>
+          <h2 id="lobbyTitle">联网对战</h2>
+          <p class="lobby-sub">创建房间，把邀请链接发给朋友；先到者执红。</p>
+        </div>
+      </div>
+      <label class="lobby-field">
+        <span>你的昵称</span>
+        <input id="nickname" maxlength="12" placeholder="例如：棋痴" autocomplete="nickname" />
+      </label>
+      <button id="createRoom" class="btn primary block" type="button">创建房间</button>
+      <div class="or"><span>或输入房间号加入</span></div>
+      <label class="lobby-field">
+        <span>房间号</span>
+        <input id="joinCode" maxlength="5" placeholder="5 位字母 / 数字" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="joinRoom" class="btn block" type="button">加入房间</button>
+      <p class="lobby-error" id="lobbyError" hidden></p>
+      <button id="lobbyClose" class="btn ghost block" type="button">返回本地</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="src/constants.js"></script>
+  <script src="src/board.js"></script>
+  <script src="src/rules.js"></script>
+  <script src="src/notation.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/sound.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/online.js"></script>
+  <script src="src/online-ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
