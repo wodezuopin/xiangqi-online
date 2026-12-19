@@ -202,6 +202,24 @@ function createServer() {
         return json(res, 200, { ok: true, room: result.room, duplicate: Boolean(result.duplicate) });
       }
 
+      if (action === 'propose-mode') {
+        const result = room.proposeMode(member, body.variant);
+        if (!result.ok) return fail(res, 409, result.error, result.code);
+        return json(res, 200, { ok: true, room: result.room });
+      }
+
+      if (action === 'respond-mode') {
+        const result = room.respondMode(member, body.proposalId, Boolean(body.accept));
+        if (!result.ok) return fail(res, 409, result.error, result.code);
+        return json(res, 200, { ok: true, room: result.room });
+      }
+
+      if (action === 'cancel-mode') {
+        const result = room.cancelModeProposal(member, body.proposalId);
+        if (!result.ok) return fail(res, 409, result.error, result.code);
+        return json(res, 200, { ok: true, room: result.room });
+      }
+
       if (action === 'chat') {
         const result = room.sendChat(member, body.text);
         if (!result.ok) return fail(res, 400, result.error, result.code);

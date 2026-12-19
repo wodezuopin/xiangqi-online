@@ -1,8 +1,8 @@
 {
   "name": "xiangqi-online",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "中国象棋：本地对弈、人机对战、联网双人对弈，正常 / 神兵觉醒双规则与夸张技能特效",
+  "description": "中国象棋：四玩法、纯特效神兵觉醒、翻棋、新视觉特效、三档人机强度与联网共识换玩法",
   "scripts": {
     "start": "node server.js",
     "test": "node tests/smoke.js && node tests/server-test.js",

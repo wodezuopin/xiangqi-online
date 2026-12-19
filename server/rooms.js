@@ -37,21 +37,25 @@ function publicMember(member) {
   };
 }
 
-function gameSnapshot(game) {
+function gameSnapshot(game, X) {
+  const variant = game.variant;
+  const flipRules = X && X.FlipRules;
+  const maskPiece = (piece) => (flipRules ? flipRules.publicPiece(piece, variant) : piece);
+  const maskMove = (move) => (flipRules ? flipRules.publicMove(move, variant) : move);
   return {
-    variant: game.variant,
-    board: game.board,
+    variant,
+    board: flipRules ? flipRules.publicBoard(game.board, variant) : game.board,
     turn: game.turn,
     status: game.status,
     winner: game.winner,
     endReason: game.endReason,
     inCheck: game.inCheck,
-    lastMove: game.lastMove,
+    lastMove: maskMove(game.lastMove),
     history: game.history.map((entry) => ({
-      move: entry.move,
+      move: maskMove(entry.move),
       notation: entry.notation,
       side: entry.side,
-      captured: entry.captured,
+      captured: maskPiece(entry.captured),
       trait: entry.trait || null,
     })),
   };
@@ -61,6 +65,7 @@ function reasonText(reason) {
   switch (reason) {
     case 'checkmate': return '将死';
     case 'stalemate': return '困毙';
+    case 'all-captured': return '全部棋子被吃';
     case 'resign': return '认输';
     default: return '对局结束';
   }
@@ -90,7 +95,8 @@ class Room {
     this.version = 0;
     this.members = [];
     this.variant = this.X.normalizeVariant(variant);
-    this.game = new this.X.Game({ variant: this.variant });
+    this.modeProposal = null;
+    this.game = this.X.createGame({ variant: this.variant });
     this.chat = [];
     this.clients = new Set();
     this.lastMoveId = new Map();
@@ -167,7 +173,8 @@ class Room {
       started: this.hasBothPlayers(),
       players: this.members.filter((m) => m.role === 'player').map(publicMember),
       spectators: this.members.filter((m) => m.role === 'spectator').map(publicMember),
-      game: gameSnapshot(this.game),
+      modeProposal: this.modeProposal,
+      game: gameSnapshot(this.game, this.X),
       chat: this.chat,
     };
   }
@@ -257,6 +264,89 @@ class Room {
     return { ok: true, room: this.serialize() };
   }
 
+  /** 任一棋手可发起更换模式；必须等待对手同意后才会实际切换并重开 */
+  proposeMode(member, variant) {
+    if (member.role !== 'player') {
+      return { ok: false, code: 'spectator', error: '观战者不能申请更换模式' };
+    }
+    if (!this.X.VARIANT_ORDER.includes(variant)) {
+      return { ok: false, code: 'bad-variant', error: '未知的玩法模式' };
+    }
+    if (!this.hasBothPlayers()) {
+      return { ok: false, code: 'waiting', error: '还在等待对手加入' };
+    }
+    if (this.modeProposal && this.modeProposal.by !== member.id && this.modeProposal.variant === variant) {
+      // 对方恰好也申请同一模式，等于双方同意
+      return this.respondMode(member, this.modeProposal.id, true);
+    }
+    if (this.game.variant === variant) {
+      return { ok: false, code: 'same-mode', error: '当前已经是这个模式' };
+    }
+    this.modeProposal = {
+      id: crypto.randomUUID(),
+      by: member.id,
+      byName: member.name,
+      variant,
+      createdAt: Date.now(),
+    };
+    const label = this.X.VARIANT_META[variant].label;
+    this.addSystem(`${member.name} 申请将模式更换为「${label}」，等待对手同意`);
+    this.broadcast();
+    return { ok: true, room: this.serialize() };
+  }
+
+  /** 仅被申请的另一方棋手可以同意或拒绝；同意后立即按新模式重开 */
+  respondMode(member, proposalId, accept) {
+    if (member.role !== 'player') {
+      return { ok: false, code: 'spectator', error: '观战者不能回应更换模式申请' };
+    }
+    const proposal = this.modeProposal;
+    if (!proposal) {
+      return { ok: false, code: 'no-proposal', error: '没有待处理的更换模式申请' };
+    }
+    if (proposalId && proposalId !== proposal.id) {
+      return { ok: false, code: 'stale-proposal', error: '该更换申请已变化，请刷新后重试' };
+    }
+    if (proposal.by === member.id) {
+      return { ok: false, code: 'self-respond', error: '申请已发出，请等待对手回应' };
+    }
+    const label = this.X.VARIANT_META[proposal.variant].label;
+    if (!accept) {
+      this.modeProposal = null;
+      this.addSystem(`${member.name} 拒绝了更换为「${label}」的申请`);
+      this.broadcast();
+      return { ok: true, room: this.serialize() };
+    }
+
+    const variant = proposal.variant;
+    this.variant = variant;
+    this.game = this.X.createGame({ variant });
+    this.modeProposal = null;
+    this.lastMoveId.clear();
+    this.addSystem(`${member.name} 同意了更换模式；双方同意切换到「${label}」，新对局开始，红方先行`);
+    this.broadcast();
+    return { ok: true, room: this.serialize() };
+  }
+
+  /** 发起方撤回尚未被回应的申请 */
+  cancelModeProposal(member, proposalId) {
+    const proposal = this.modeProposal;
+    if (!proposal) {
+      return { ok: false, code: 'no-proposal', error: '没有待处理的更换模式申请' };
+    }
+    if (proposalId && proposalId !== proposal.id) {
+      return { ok: false, code: 'stale-proposal', error: '该更换申请已变化，请刷新后重试' };
+    }
+    if (proposal.by !== member.id) {
+      return { ok: false, code: 'not-proposer', error: '只有发起方可以撤回申请' };
+    }
+    const label = this.X.VARIANT_META[proposal.variant].label;
+    this.modeProposal = null;
+    this.addSystem(`${member.name} 撤回了更换为「${label}」的申请`);
+    this.broadcast();
+    return { ok: true, room: this.serialize() };
+  }
+
   sendChat(member, text) {
     const now = Date.now();
     if (now - (member.lastChatAt || 0) < CHAT_COOLDOWN) {
@@ -319,6 +409,9 @@ class Room {
     if (index < 0) return { ok: true };
     this.members.splice(index, 1);
     this.lastMoveId.delete(member.id);
+    if (member.role === 'player' && this.modeProposal) {
+      this.modeProposal = null;
+    }
     // 主动退出才释放座位；关闭页面 / 断线只标记离线，凭证仍可重连
     for (const client of [...this.clients]) {
       if (client.memberId !== member.id) continue;

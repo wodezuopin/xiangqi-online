@@ -38,8 +38,8 @@
   }
 
   function findGeneral(board, side) {
-    for (let row = 0; row < ROWS; row += 1) {
-      for (let col = 0; col < COLS; col += 1) {
+    for (let row = 0; row < board.length; row += 1) {
+      for (let col = 0; col < board[0].length; col += 1) {
         const piece = board[row][col];
         if (piece && piece.type === X.PIECE_TYPES.GENERAL && piece.side === side) {
           return { row, col };
@@ -51,8 +51,8 @@
 
   function countPieces(board, side) {
     let total = 0;
-    for (let row = 0; row < ROWS; row += 1) {
-      for (let col = 0; col < COLS; col += 1) {
+    for (let row = 0; row < board.length; row += 1) {
+      for (let col = 0; col < board[0].length; col += 1) {
         const piece = board[row][col];
         if (piece && piece.side === side) total += 1;
       }

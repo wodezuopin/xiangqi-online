@@ -37,14 +37,27 @@
     rulesDesc: byId('rulesDesc'),
     traitGuide: byId('traitGuide'),
     traitList: byId('traitList'),
+    flipGuide: byId('flipGuide'),
+    flipGuideTitle: byId('flipGuideTitle'),
+    flipGuideMeta: byId('flipGuideMeta'),
+    flipGuideList: byId('flipGuideList'),
     skillCallout: byId('skillCallout'),
     traitBanner: byId('traitBanner'),
     traitBannerName: byId('traitBannerName'),
     traitBannerSub: byId('traitBannerSub'),
+    modeProposal: byId('modeProposal'),
+    modeProposalText: byId('modeProposalText'),
+    proposalAccept: byId('proposalAccept'),
+    proposalReject: byId('proposalReject'),
+    proposalCancel: byId('proposalCancel'),
+    aiDifficulty: byId('aiDifficulty'),
+    difficultySwitch: byId('difficultySwitch'),
+    difficultyDesc: byId('difficultyDesc'),
   };
   els.rulesButtons = Array.from(els.rulesSwitch.querySelectorAll('button'));
+  els.difficultyButtons = Array.from(els.difficultySwitch.querySelectorAll('button'));
 
-  const localGame = new X.Game();
+  let localGame = X.createGame({ variant: X.VARIANTS.NORMAL });
   const renderer = new X.Renderer(els.canvas);
   const sound = new X.Sound();
   const online = new X.OnlineClient();
@@ -63,8 +76,10 @@
     lastOnlineOver: false,
     lastOnlineInCheck: false,
     lastOnlineChatId: '',
+    lastOnlineVariant: 'normal',
     resultOpen: false,
     lastTrait: null,
+    aiDifficulty: X.AI.DEFAULT_LEVEL,
   };
 
   /* ---------------------------- 联网界面回调 ---------------------------- */
@@ -143,41 +158,143 @@
     renderPanel(game);
   }
 
-  /** 在侧栏展示规则开关、特性图鉴与最近一次觉醒 */
+  /** 在侧栏展示玩法开关、特效图鉴、翻棋规则与模式更换申请 */
   function renderRulesUI(game) {
     const variant = X.normalizeVariant(game && game.variant);
     const meta = X.VARIANT_META[variant];
     const onlineMode = ui.mode === 'online';
     const special = variant === X.VARIANTS.SPECIAL;
+    const flip = X.isFlipVariant(variant);
     const onlineRoom = onlineMode && Boolean(ui.onlineRoom);
+    const proposal = onlineRoom ? ui.onlineRoom.modeProposal : null;
+    const you = online.you;
+    const canProposeOnline = Boolean(onlineRoom && you && you.role === 'player' && ui.onlineRoom.started);
 
-    // 联网大厅里规则由大厅的“创建房间”选项决定；进入房间后仍展示规则与图鉴，但锁定不可切换。
+    // 联网大厅里玩法由大厅的“创建房间”选项决定；进入房间后点击其它玩法会发起双方确认的更换申请。
     els.rulesBar.hidden = onlineMode && !onlineRoom;
     for (const button of els.rulesButtons) {
       const active = button.dataset.variant === variant;
       button.classList.toggle('active', active);
+      button.classList.toggle('proposed', Boolean(proposal && proposal.variant === button.dataset.variant));
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      button.disabled = onlineMode;
+      button.disabled = onlineMode ? (!canProposeOnline || Boolean(proposal)) : false;
     }
     els.boardCard.dataset.variant = variant;
-    els.rulesDesc.textContent = onlineRoom ? `本房间已锁定：${meta.desc}` : meta.desc;
+    els.rulesDesc.textContent = onlineRoom
+      ? `当前房间：${meta.desc} 双方同意后可更换模式。`
+      : meta.desc;
 
-    const showGuide = special && (!onlineMode || onlineRoom);
-    els.traitGuide.hidden = !showGuide;
-    els.skillCallout.hidden = !showGuide;
-    if (showGuide) {
+    els.traitGuide.hidden = !special;
+    els.skillCallout.hidden = !special;
+    els.flipGuide.hidden = !flip;
+    if (special) {
       const trait = ui.lastTrait;
       els.skillCallout.textContent = trait
         ? `最近觉醒：${trait.name} · ${trait.rule}`
-        : '神兵觉醒已开启：走一步，看专属技能特效！';
+        : '神兵觉醒已开启：走法、将军与胜负规则和正常模式完全相同，只播放夸张特效！';
     } else {
       els.skillCallout.textContent = '';
     }
+    if (flip) renderFlipGuide(variant);
 
     if (!onlineMode) {
-      els.hint.textContent = special
-        ? '神兵觉醒：七类棋子都获得额外走法（含斜线、直击、过河等），被将军的判断也同步改变。'
-        : '点击己方棋子选中，再点击绿色标记处落子；点击其他己方棋子可切换选择。';
+      const hints = {
+        normal: '点击己方棋子选中，再点击绿色标记处落子；点击其他己方棋子可切换选择。',
+        special: '神兵觉醒：棋规与正常模式完全相同，每一步都会播放专属夸张特效，吃子时火力全开！',
+        packed: '翻棋 · 密排：点击暗子直接翻开；点击己方明子选中，再点上下左右相邻格移动或按等级吃子；炮隔子翻山吃。',
+        jieqi: '翻棋 · 揭棋：将帅明着，其余暗子按原位棋型走，走完翻开；明着的仕/相可出九宫并过河。',
+      };
+      els.hint.textContent = hints[variant] || hints.normal;
+    }
+    renderDifficultyUI();
+    renderModeProposalUI();
+  }
+
+  function renderDifficultyUI() {
+    if (!els.aiDifficulty) return;
+    els.aiDifficulty.hidden = ui.mode !== 'ai';
+    const level = X.AI.normalizeLevel(ui.aiDifficulty);
+    const meta = X.AI.DIFFICULTY_META[level];
+    for (const button of els.difficultyButtons) {
+      const active = button.dataset.level === level;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    els.difficultyDesc.textContent = meta.desc;
+  }
+
+  function renderFlipGuide(variant) {
+    const guide = X.FLIP_GUIDES && X.FLIP_GUIDES[variant];
+    if (!guide || !els.flipGuide) return;
+    if (els.flipGuide.dataset.variant === variant && els.flipGuideList.childElementCount > 0) return;
+    els.flipGuide.dataset.variant = variant;
+    els.flipGuideTitle.textContent = guide.title;
+    els.flipGuideMeta.textContent = guide.subtitle;
+    els.flipGuideList.textContent = '';
+    for (const text of guide.bullets) {
+      const item = doc.createElement('li');
+      item.textContent = text;
+      els.flipGuideList.append(item);
+    }
+  }
+
+  function renderModeProposalUI() {
+    const box = els.modeProposal;
+    if (!box) return;
+    const room = ui.mode === 'online' ? ui.onlineRoom : null;
+    const proposal = room && room.modeProposal;
+    if (!proposal) {
+      box.hidden = true;
+      return;
+    }
+    const meta = X.VARIANT_META[proposal.variant];
+    const you = online.you;
+    const isMine = Boolean(you && proposal.by === you.playerId);
+    const isPlayer = Boolean(you && you.role === 'player');
+    box.hidden = false;
+    box.dataset.variant = proposal.variant;
+    box.dataset.mine = isMine ? 'true' : 'false';
+    if (isMine) {
+      els.modeProposalText.textContent = `已申请更换为「${meta.label}」——等待对手同意后才会切换并重新开局。`;
+    } else if (isPlayer) {
+      els.modeProposalText.textContent = `${proposal.byName} 申请将模式更换为「${meta.label}」。双方同意后将立即按新玩法重开一局。`;
+    } else {
+      els.modeProposalText.textContent = `${proposal.byName} 正在申请将模式更换为「${meta.label}」，等待双方同意。`;
+    }
+    els.proposalAccept.hidden = !(isPlayer && !isMine);
+    els.proposalReject.hidden = !(isPlayer && !isMine);
+    els.proposalCancel.hidden = !isMine;
+  }
+
+  async function proposeOnlineMode(variant) {
+    const room = ui.onlineRoom;
+    if (ui.mode !== 'online' || !room || room.game.variant === variant) return;
+    try {
+      await online.proposeMode(variant);
+    } catch (error) {
+      onlineUI.toast(error.message || '无法发起模式更换', 'error');
+    }
+  }
+
+  async function respondOnlineProposal(accept) {
+    const room = ui.onlineRoom;
+    const proposal = room && room.modeProposal;
+    if (!proposal) return;
+    try {
+      await online.respondMode(proposal.id, accept);
+    } catch (error) {
+      onlineUI.toast(error.message || '无法回应模式更换申请', 'error');
+    }
+  }
+
+  async function cancelOnlineProposal() {
+    const room = ui.onlineRoom;
+    const proposal = room && room.modeProposal;
+    if (!proposal) return;
+    try {
+      await online.cancelModeProposal(proposal.id);
+    } catch (error) {
+      onlineUI.toast(error.message || '无法撤回模式更换申请', 'error');
     }
   }
 
@@ -223,6 +340,7 @@
     const loserName = game.winner === RED ? '黑方' : '红方';
     if (game.endReason === 'checkmate') return `${loserName}被将死`;
     if (game.endReason === 'stalemate') return `${loserName}无子可动，困毙`;
+    if (game.endReason === 'all-captured') return `${loserName}全部棋子被吃`;
     if (game.endReason === 'resign') return `${loserName}认输`;
     return '对局结束';
   }
@@ -503,12 +621,29 @@
       return;
     }
 
+    // 密排暗棋：点击任意暗子直接翻开（翻子是当前回合的完整行动，不走选择-落子流程）
+    if (game.variant === X.VARIANTS.PACKED && piece && piece.hidden) {
+      const from = { row: point.row, col: point.col };
+      clearSelection();
+      if (ui.mode === 'online') {
+        submitOnlineMove(from, from);
+        return;
+      }
+      const flipped = localGame.play(from, from);
+      refresh();
+      if (flipped.ok) {
+        handleLocalMoveEffects(flipped.move, flipped.trait);
+        if (ui.mode === 'ai') maybeStartAiTurn();
+      }
+      return;
+    }
+
     if (piece && piece.side === game.turn) {
       if (ui.selected && ui.selected.row === point.row && ui.selected.col === point.col) {
         clearSelection();
       } else {
         ui.selected = { row: point.row, col: point.col };
-        ui.targets = X.Rules.legalMovesFrom(game.board, point.row, point.col, game.variant);
+        ui.targets = X.legalMovesFromGame(game, point.row, point.col);
         sound.tick();
       }
       refresh();
@@ -531,7 +666,8 @@
     let pointer = false;
     if (point) {
       const piece = game.board[point.row][point.col];
-      pointer = Boolean(piece && piece.side === game.turn)
+      pointer = Boolean(piece && piece.hidden && game.variant === X.VARIANTS.PACKED)
+        || Boolean(piece && piece.side === game.turn)
         || ui.targets.some((m) => m.to.row === point.row && m.to.col === point.col);
     }
     els.canvas.style.cursor = pointer ? 'pointer' : 'default';
@@ -572,7 +708,7 @@
         refresh();
         return;
       }
-      const move = X.AI.chooseMove(localGame, BLACK);
+      const move = X.AI.chooseMove(localGame, BLACK, ui.aiDifficulty);
       let result = null;
       if (move) result = localGame.play(move.from, move.to);
       clearSelection();
@@ -607,7 +743,7 @@
     refresh();
   }
 
-  /** 本地/人机切换规则：重新开局，联网房间的规则由房主创建时决定 */
+  /** 本地/人机切换玩法：用新规则重新开局（联网房间需双方确认，另走申请流程） */
   function setLocalVariant(variant) {
     if (ui.mode === 'online') return;
     const next = X.normalizeVariant(variant);
@@ -619,11 +755,27 @@
     clearSelection();
     hideResult();
     clearTraitVisuals();
-    localGame.setVariant(next);
+    localGame = X.createGame({ variant: next });
     renderer.clearEffects();
     sound.modeSwitch();
     refresh();
     if (ui.mode === 'ai') maybeStartAiTurn();
+  }
+
+  /** 人机强度：简单=随机，普通=贪心一步，困难=Alpha-Beta；默认普通 */
+  function setAiDifficulty(level) {
+    const next = X.AI.normalizeLevel(level);
+    if (next === ui.aiDifficulty) return;
+    ui.aiDifficulty = next;
+    if (ui.mode === 'ai' && localGame.status === 'playing' && localGame.turn === BLACK) {
+      // 若电脑正在思考/等待思考，用新强度重新计划这一回合
+      cancelAiTimer();
+      clearSelection();
+      refresh();
+      maybeStartAiTurn();
+      return;
+    }
+    refresh();
   }
 
   /* ---------------------------- 联网状态 ---------------------------- */
@@ -634,12 +786,15 @@
     ui.lastOnlineOver = false;
     ui.lastOnlineInCheck = false;
     ui.lastOnlineChatId = '';
+    ui.lastOnlineVariant = '';
   }
 
   function onRoomUpdate(room) {
     const you = online.you;
     const game = room.game;
     const sameRoom = ui.lastOnlineRoomId === room.id;
+    const variantChanged = sameRoom && Boolean(ui.lastOnlineVariant)
+      && ui.lastOnlineVariant !== game.variant;
     const prevHistory = ui.lastOnlineHistory;
     const wasOver = ui.lastOnlineOver;
     const wasInCheck = ui.lastOnlineInCheck;
@@ -661,6 +816,15 @@
       hideResult();
       clearTraitVisuals();
       renderer.clearEffects();
+    } else if (variantChanged) {
+      // 双方同意更换模式后，服务器换上全新的 Game；清掉旧选中与特效并庆祝式提示
+      ui.selected = null;
+      ui.targets = [];
+      ui.pendingMove = false;
+      hideResult();
+      clearTraitVisuals();
+      renderer.clearEffects();
+      onlineUI.toast(`双方已同意：切换为「${X.VARIANT_META[game.variant].label}」，新对局开始`, 'success', 3400);
     } else {
       if (game.history.length > prevHistory) {
         const entry = game.history[game.history.length - 1];
@@ -691,6 +855,7 @@
     ui.lastOnlineOver = game.status === 'over';
     ui.lastOnlineInCheck = Boolean(game.inCheck);
     ui.lastOnlineChatId = lastChat ? lastChat.id : '';
+    ui.lastOnlineVariant = game.variant;
 
     onlineUI.setConnection(online.status);
     onlineUI.setRoom(room, you);
@@ -882,9 +1047,18 @@
   for (const button of els.modeButtons) {
     button.addEventListener('click', () => switchMode(button.dataset.mode));
   }
-  for (const button of els.rulesButtons) {
-    button.addEventListener('click', () => setLocalVariant(button.dataset.variant));
+  for (const button of els.difficultyButtons) {
+    button.addEventListener('click', () => setAiDifficulty(button.dataset.level));
   }
+  for (const button of els.rulesButtons) {
+    button.addEventListener('click', () => {
+      if (ui.mode === 'online') proposeOnlineMode(button.dataset.variant);
+      else setLocalVariant(button.dataset.variant);
+    });
+  }
+  els.proposalAccept.addEventListener('click', () => respondOnlineProposal(true));
+  els.proposalReject.addEventListener('click', () => respondOnlineProposal(false));
+  els.proposalCancel.addEventListener('click', () => cancelOnlineProposal());
 
   doc.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
@@ -915,7 +1089,7 @@
   // 方便在控制台调试 / 二次开发
   global.XiangqiApp = {
     get game() { return activeGame(); },
-    localGame,
+    get localGame() { return localGame; },
     renderer,
     ui,
     online,
@@ -923,6 +1097,7 @@
     sound,
     startNewGame,
     setLocalVariant,
+    setAiDifficulty,
   };
 
   bootstrap();

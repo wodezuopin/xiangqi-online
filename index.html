@@ -12,7 +12,7 @@
       <div class="seal" aria-hidden="true">棋</div>
       <div class="brand-text">
         <h1>中国象棋</h1>
-        <p>楚河汉界 · 双规则对弈</p>
+        <p>楚河汉界 · 四玩法对弈</p>
       </div>
       <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true" title="开关对局音效">♪ 音效</button>
     </header>
@@ -50,20 +50,44 @@
           </div>
         </div>
 
+        <div class="ai-difficulty" id="aiDifficulty" hidden>
+          <span class="difficulty-label">人机强度</span>
+          <div class="difficulty-switch" id="difficultySwitch" role="group" aria-label="人机强度">
+            <button type="button" data-level="easy" aria-pressed="false">简单</button>
+            <button type="button" data-level="normal" class="active" aria-pressed="true">普通</button>
+            <button type="button" data-level="hard" aria-pressed="false">困难</button>
+          </div>
+          <p class="difficulty-desc" id="difficultyDesc">贪心看一步：优先吃高价值棋子、占中路，偶尔随机。</p>
+        </div>
+
         <div class="rules-bar" id="rulesBar">
           <div class="rules-bar-head">
-            <span class="rules-label">对弈规则</span>
-            <div class="rules-switch" id="rulesSwitch" role="group" aria-label="选择规则模式">
+            <span class="rules-label">玩法模式</span>
+            <div class="rules-switch" id="rulesSwitch" role="group" aria-label="选择玩法模式">
               <button type="button" data-variant="normal" class="active" aria-pressed="true">正常模式</button>
-              <button type="button" data-variant="special" aria-pressed="false"><span class="spark" aria-hidden="true">✦</span> 特殊模式</button>
+              <button type="button" data-variant="special" aria-pressed="false" title="标准棋规 + 纯视觉夸张特效"><span class="spark" aria-hidden="true">✦</span> 特殊模式</button>
+              <button type="button" data-variant="packed" aria-pressed="false" title="4×8半盘 · 32子全暗的翻棋">翻棋 · 密排</button>
+              <button type="button" data-variant="jieqi" aria-pressed="false" title="标准棋盘 · 除将帅外洗牌翻面的揭棋">翻棋 · 洗牌</button>
             </div>
           </div>
           <p class="rules-desc" id="rulesDesc">标准中国象棋走子与胜负规则；吃子时有夸张爆炸。</p>
           <details class="trait-guide" id="traitGuide" open hidden>
-            <summary><span>神兵觉醒图鉴</span><em>七类棋子 · 专属特性</em></summary>
+            <summary><span>神兵觉醒图鉴</span><em>七类棋子 · 纯视觉特效</em></summary>
             <ul class="trait-list" id="traitList"></ul>
           </details>
+          <details class="trait-guide flip-guide" id="flipGuide" open hidden>
+            <summary><span id="flipGuideTitle">翻棋规则</span><em id="flipGuideMeta"></em></summary>
+            <ul class="flip-guide-list" id="flipGuideList"></ul>
+          </details>
           <p class="skill-callout" id="skillCallout" hidden aria-live="polite"></p>
+          <div class="mode-proposal" id="modeProposal" hidden>
+            <p id="modeProposalText"></p>
+            <div class="proposal-actions">
+              <button class="btn tiny primary" id="proposalAccept" type="button" hidden>同意更换</button>
+              <button class="btn tiny" id="proposalReject" type="button" hidden>拒绝</button>
+              <button class="btn tiny ghost" id="proposalCancel" type="button" hidden>撤回申请</button>
+            </div>
+          </div>
         </div>
 
         <div class="room-card" id="roomCard" hidden>
@@ -130,7 +154,7 @@
       </aside>
     </main>
 
-    <footer class="foot">本地双人 · 人机 · 联网对战 · 正常 / 特殊双模式</footer>
+    <footer class="foot">本地双人 · 人机 · 联网对战 · 正常 / 特殊纯特效 / 翻棋双玩法</footer>
   </div>
 
   <div class="modal-backdrop" id="lobby" hidden>
@@ -139,7 +163,7 @@
         <div class="seal small" aria-hidden="true">联</div>
         <div>
           <h2 id="lobbyTitle">联网对战</h2>
-          <p class="lobby-sub">创建时选择规则，把邀请链接发给朋友；先到者执红，加入方沿用房间规则。</p>
+          <p class="lobby-sub">创建时选择玩法，把邀请链接发给朋友；先到者执红，加入方沿用房间玩法。进入房间后双方同意也可更换模式。</p>
         </div>
       </div>
       <label class="lobby-field">
@@ -147,10 +171,12 @@
         <input id="nickname" maxlength="12" placeholder="例如：棋痴" autocomplete="nickname" />
       </label>
       <fieldset class="lobby-rules" id="lobbyRules">
-        <legend>创建房间的规则 <small>加入方自动沿用</small></legend>
+        <legend>创建房间的玩法 <small>入房后双方同意可更换</small></legend>
         <div class="lobby-rule-options">
           <button type="button" data-variant="normal" class="active" aria-pressed="true"><b>正常模式</b><small>经典规则</small></button>
-          <button type="button" data-variant="special" aria-pressed="false"><b>特殊模式</b><small>神兵觉醒</small></button>
+          <button type="button" data-variant="special" aria-pressed="false"><b>特殊模式</b><small>纯视觉特效 · 棋规不变</small></button>
+          <button type="button" data-variant="packed" aria-pressed="false"><b>翻棋 · 密排暗棋</b><small>4×8半盘 · 32子全暗</small></button>
+          <button type="button" data-variant="jieqi" aria-pressed="false"><b>翻棋 · 洗牌揭棋</b><small>标准盘 · 仅将帅明着</small></button>
         </div>
         <p class="lobby-rule-hint" id="lobbyRuleHint" data-variant="normal">经典规则 · 爆裂吃子</p>
       </fieldset>
@@ -173,6 +199,7 @@
   <script src="src/rules.js"></script>
   <script src="src/notation.js"></script>
   <script src="src/game.js"></script>
+  <script src="src/flip.js"></script>
   <script src="src/ai.js"></script>
   <script src="src/sound.js"></script>
   <script src="src/renderer.js"></script>

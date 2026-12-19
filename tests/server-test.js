@@ -326,61 +326,65 @@ function openStream(port, code, creds) {
     const longName = await post('/api/rooms', { name: '超长昵称超长昵称超长昵称超长昵称超长昵称' });
     check('昵称被限制在 12 字以内', longName.status === 201 && longName.data.name.length === 12);
 
-    /* ---------- 规则模式：神兵觉醒 ---------- */
+    /* ---------- 特殊模式：纯视觉特效，走法不变 ---------- */
     const specialCreated = await post('/api/rooms', { name: '神兵房主', variant: 'special' });
     const specialCode = specialCreated.data.roomId;
     const specialRed = specialCreated.data;
     check('创建房间可选择特殊模式', specialCreated.status === 201
       && specialCreated.data.room.game.variant === 'special'
-      && specialCreated.data.room.variant === 'special');
-    check('创建快照不泄露令牌与非法字段', specialCreated.status === 201
-      && !JSON.stringify(specialCreated.data.room).includes(specialRed.token)
-      && specialCreated.data.room.game.variant === 'special');
+      && specialCreated.data.room.variant === 'special'
+      && !JSON.stringify(specialCreated.data.room).includes(specialRed.token));
 
     const specialJoined = await post(`/api/rooms/${specialCode}/join`, { name: '神兵黑方' });
     const specialBlack = specialJoined.data;
-    check('加入方自动沿用房间的特殊规则', specialJoined.status === 200
+    check('加入方自动沿用特殊模式', specialJoined.status === 200
       && specialJoined.data.room.game.variant === 'special'
       && specialJoined.data.room.variant === 'special'
       && specialJoined.data.color === 'black');
+    const specialSpectator = await post(`/api/rooms/${specialCode}/join`, { name: '翻棋观众' });
 
     const specialRedStream = open(specialCode, credsOf(specialRed));
     const specialBlackStream = open(specialCode, credsOf(specialBlack));
     await specialRedStream.started;
     await specialBlackStream.started;
-    await specialRedStream.waitNext((room) => room.players.length === 2);
-    await specialBlackStream.waitNext((room) => room.players.length === 2);
+    await specialRedStream.waitNext((room) => room.players.length === 2 && room.players.every((p) => p.online));
+    await specialBlackStream.waitNext((room) => room.players.length === 2 && room.players.every((p) => p.online));
+
+    const rejectedOldSpecialMove = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialRed), from: { row: 6, col: 0 }, to: { row: 6, col: 1 }, clientMoveId: 'special-red-old-1',
+    });
+    check('特殊模式不再允许未过河兵横走', rejectedOldSpecialMove.status === 409
+      && rejectedOldSpecialMove.data.ok === false && rejectedOldSpecialMove.data.code === 'illegal');
 
     const specialMove = await post(`/api/rooms/${specialCode}/move`, {
-      ...credsOf(specialRed), from: { row: 6, col: 0 }, to: { row: 6, col: 1 }, clientMoveId: 'special-red-1',
+      ...credsOf(specialRed), from: { row: 6, col: 0 }, to: { row: 5, col: 0 }, clientMoveId: 'special-red-1',
     });
     const specialEntry = specialMove.data.room && specialMove.data.room.game.history.slice(-1)[0];
-    check('服务端接受特殊模式下的未过河兵横走', specialMove.status === 200 && specialMove.data.ok === true
-      && specialEntry && specialEntry.move.from.row === 6 && specialEntry.move.from.col === 0
-      && specialEntry.move.to.row === 6 && specialEntry.move.to.col === 1
-      && specialMove.data.room.game.turn === 'black'
+    check('特殊模式接受标准兵前进着法', specialMove.status === 200 && specialMove.data.ok === true
+      && specialEntry && specialEntry.move.from.row === 6 && specialEntry.move.to.row === 5
+      && specialEntry.move.to.col === 0 && specialMove.data.room.game.turn === 'black'
       && specialMove.data.room.game.variant === 'special');
-    check('特殊着法的特性写入棋盘快照', Boolean(specialEntry && specialEntry.trait)
-      && specialEntry.trait.name === '狂战之兵' && specialEntry.trait.triggered === true);
-
+    check('标准着法的视觉特效描述写入快照', Boolean(specialEntry && specialEntry.trait)
+      && specialEntry.trait.name === '狂战之兵' && specialEntry.trait.triggered === false
+      && specialEntry.trait.visualOnly === true);
     const specialSeenByBlack = await specialBlackStream.waitNext((room) => room.game.history.length === 1);
-    check('SSE 广播保留特殊规则与特性', specialSeenByBlack.game.variant === 'special'
+    check('SSE 广播保留特效模式与视觉描述', specialSeenByBlack.game.variant === 'special'
       && specialSeenByBlack.game.history[0].trait
       && specialSeenByBlack.game.history[0].trait.name === '狂战之兵'
-      && specialSeenByBlack.game.history[0].trait.triggered === true);
+      && specialSeenByBlack.game.history[0].trait.triggered === false);
     await specialRedStream.waitNext((room) => room.game.history.length === 1);
 
     const specialReply = await post(`/api/rooms/${specialCode}/move`, {
-      ...credsOf(specialBlack), from: { row: 3, col: 0 }, to: { row: 3, col: 1 }, clientMoveId: 'special-black-1',
+      ...credsOf(specialBlack), from: { row: 3, col: 0 }, to: { row: 4, col: 0 }, clientMoveId: 'special-black-1',
     });
-    const specialReplyEntry = specialReply.data.room && specialReply.data.room.game.history.slice(-1)[0];
-    check('黑方同样可用特殊走法且带特性', specialReply.status === 200
-      && specialReplyEntry && specialReplyEntry.trait && specialReplyEntry.trait.triggered === true
+    check('黑方在特殊模式同样按标准走法落子', specialReply.status === 200
+      && specialReply.data.room.game.history[1].trait
+      && specialReply.data.room.game.history[1].trait.name === '狂战之兵'
       && specialReply.data.room.game.turn === 'red');
     await specialRedStream.waitNext((room) => room.game.history.length === 2);
     await specialBlackStream.waitNext((room) => room.game.history.length === 2);
 
-    // 对照：相同坐标在正常模式里必须继续被拒绝
+    // 对照：相同坐标在正常模式也被拒绝；非法 variant 回退 normal
     const normalCreated = await post('/api/rooms', { name: '正常房主' });
     const normalJoined = await post(`/api/rooms/${normalCreated.data.roomId}/join`, { name: '正常黑方' });
     check('正常模式房间默认 normal', normalCreated.status === 201
@@ -390,36 +394,178 @@ function openStream(port, code, creds) {
       ...credsOf(normalCreated.data), from: { row: 6, col: 0 }, to: { row: 6, col: 1 },
       clientMoveId: 'normal-rejected-1',
     });
-    check('正常模式仍然拒绝未过河兵横走', normalRejected.status === 409
-      && normalRejected.data.ok === false && normalRejected.data.code === 'illegal'
-      && normalRejected.data.room === undefined);
+    check('正常模式仍然拒绝未过河兵横走', normalRejected.status === 409 && normalRejected.data.code === 'illegal');
     const fallbackVariant = await post('/api/rooms', { name: '未知模式', variant: 'anything-else' });
     check('非法规则值安全回退到 normal', fallbackVariant.status === 201
-      && fallbackVariant.data.room.game.variant === 'normal'
-      && fallbackVariant.data.room.variant === 'normal');
+      && fallbackVariant.data.room.game.variant === 'normal' && fallbackVariant.data.room.variant === 'normal');
 
-    const specialResign = await post(`/api/rooms/${specialCode}/resign`, credsOf(specialBlack));
-    check('特殊房间正常结算认输', specialResign.status === 200
-      && specialResign.data.room.game.winner === 'red'
-      && specialResign.data.room.game.endReason === 'resign');
-    const specialRematch = await post(`/api/rooms/${specialCode}/rematch`, credsOf(specialRed));
-    check('再来一局保留特殊模式并重置棋盘', specialRematch.status === 200
-      && specialRematch.data.room.game.variant === 'special'
-      && specialRematch.data.room.variant === 'special'
-      && specialRematch.data.room.game.history.length === 0
-      && specialRematch.data.room.game.turn === 'red'
-      && specialRematch.data.room.game.board.flat().filter(Boolean).length === 32);
-    const specialAgain = await post(`/api/rooms/${specialCode}/move`, {
-      ...credsOf(specialRed), from: { row: 6, col: 4 }, to: { row: 6, col: 5 }, clientMoveId: 'special-red-again',
+    /* ---------- 联网双方同意的模式更换 ---------- */
+    const spRoomState = () => server.manager.get(specialCode);
+    const spectatorPropose = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialSpectator.data), variant: 'packed',
     });
-    check('重开后的特殊房间仍接受觉醒走法', specialAgain.status === 200
-      && specialAgain.data.room.game.history[0].trait
-      && specialAgain.data.room.game.history[0].trait.triggered === true);
+    check('观战者不能申请更换模式', spectatorPropose.status === 409 && spectatorPropose.data.code === 'spectator',
+      `status=${spectatorPropose.status} body=${JSON.stringify(spectatorPropose.data).slice(0, 300)}`);
+    const invalidProposal = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialRed), variant: 'alien-rule',
+    });
+    check('未知玩法不能作为更换申请', invalidProposal.status === 409 && invalidProposal.data.code === 'bad-variant');
+
+    const proposePacked = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialRed), variant: 'packed',
+    });
+    const proposalPacked = proposePacked.data.room && proposePacked.data.room.modeProposal;
+    check('发起更换模式仅进入待同意状态，不立即改局', proposePacked.status === 200
+      && proposalPacked && proposalPacked.variant === 'packed'
+      && proposalPacked.by === specialRed.playerId && proposalPacked.byName === '神兵房主'
+      && proposePacked.data.room.game.variant === 'special'
+      && proposePacked.data.room.game.history.length === 2);
+    await specialRedStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalPacked.id);
+    await specialBlackStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalPacked.id);
+    const selfAccept = await post(`/api/rooms/${specialCode}/respond-mode`, {
+      ...credsOf(specialRed), proposalId: proposalPacked.id, accept: true,
+    });
+    check('申请人不能自己同意自己的申请', selfAccept.status === 409 && selfAccept.data.code === 'self-respond');
+    const staleAccept = await post(`/api/rooms/${specialCode}/respond-mode`, {
+      ...credsOf(specialBlack), proposalId: 'not-the-current-proposal', accept: true,
+    });
+    check('过期的更换申请不能被执行', staleAccept.status === 409 && staleAccept.data.code === 'stale-proposal');
+    const rejectPacked = await post(`/api/rooms/${specialCode}/respond-mode`, {
+      ...credsOf(specialBlack), proposalId: proposalPacked.id, accept: false,
+    });
+    check('对手拒绝后模式不变且申请清除', rejectPacked.status === 200
+      && rejectPacked.data.room.modeProposal === null
+      && rejectPacked.data.room.game.variant === 'special'
+      && rejectPacked.data.room.game.history.length === 2);
+    await specialRedStream.waitNext((room) => room.modeProposal === null);
+    await specialBlackStream.waitNext((room) => room.modeProposal === null);
+
+    const proposePackedAgain = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialRed), variant: 'packed',
+    });
+    const proposalAgain = proposePackedAgain.data.room.modeProposal;
+    await specialRedStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalAgain.id);
+    await specialBlackStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalAgain.id);
+    const acceptPacked = await post(`/api/rooms/${specialCode}/respond-mode`, {
+      ...credsOf(specialBlack), proposalId: proposalAgain.id, accept: true,
+    });
+    const packedSnapshot = acceptPacked.data.room;
+    check('双方同意后才切换模式并重新开局', acceptPacked.status === 200
+      && packedSnapshot.variant === 'packed' && packedSnapshot.game.variant === 'packed'
+      && packedSnapshot.game.history.length === 0 && packedSnapshot.game.turn === 'red'
+      && packedSnapshot.modeProposal === null
+      && packedSnapshot.chat.slice(-1)[0].system && packedSnapshot.chat.slice(-1)[0].text.includes('同意了更换模式'));
+    check('切换到密排暗棋后棋盘变为 4×8 全暗', packedSnapshot.game.board.length === 4
+      && packedSnapshot.game.board.every((row) => row.length === 8)
+      && packedSnapshot.game.board.flat().filter(Boolean).length === 32
+      && packedSnapshot.game.board.flat().every((p) => p.hidden === true && p.type === null && p.side === null));
+    await specialRedStream.waitNext((room) => room.variant === 'packed' && room.game.history.length === 0);
+    await specialBlackStream.waitNext((room) => room.variant === 'packed' && room.game.history.length === 0);
+
+    const sameModeProposal = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialRed), variant: 'packed',
+    });
+    check('不能申请切换到当前已经使用的模式', sameModeProposal.status === 409 && sameModeProposal.data.code === 'same-mode');
+
+    const packedFlipRed = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialRed), from: { row: 0, col: 0 }, to: { row: 0, col: 0 }, clientMoveId: 'packed-red-flip-1',
+    });
+    const packedFlipEntry = packedFlipRed.data.room && packedFlipRed.data.room.game.history[0];
+    check('密排房间接受翻子且返回真实身份', packedFlipRed.status === 200 && packedFlipEntry
+      && packedFlipEntry.move.flip === true && packedFlipEntry.move.piece.hidden === false
+      && typeof packedFlipEntry.move.piece.type === 'string'
+      && packedFlipRed.data.room.game.turn === 'black');
+    check('密排快照只公开已翻开的格子，其余仍脱敏', (() => {
+      const cells = packedFlipRed.data.room.game.board.flat().filter(Boolean);
+      const opened = packedFlipRed.data.room.game.board[0][0];
+      const concealed = cells.filter((p) => p.hidden);
+      return opened && opened.hidden === false && typeof opened.type === 'string'
+        && concealed.length === 31 && concealed.every((p) => p.type === null && p.side === null);
+    })());
+    await specialRedStream.waitNext((room) => room.game.history.length === 1);
+    await specialBlackStream.waitNext((room) => room.game.history.length === 1);
+
+    const hiddenCell = (() => {
+      const board = spRoomState().game.board;
+      for (let row = 0; row < board.length; row += 1) {
+        for (let col = 0; col < board[0].length; col += 1) {
+          if (board[row][col] && board[row][col].hidden && !(row === 0 && col === 0)) return { row, col };
+        }
+      }
+      return null;
+    })();
+    const packedFlipBlack = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialBlack), from: hiddenCell, to: hiddenCell, clientMoveId: 'packed-black-flip-1',
+    });
+    check('黑方也能翻开任意暗子，翻子后换手', packedFlipBlack.status === 200
+      && packedFlipBlack.data.room.game.history.length === 2
+      && packedFlipBlack.data.room.game.history[1].move.flip === true
+      && packedFlipBlack.data.room.game.turn === 'red');
+    await specialRedStream.waitNext((room) => room.game.history.length === 2);
+    await specialBlackStream.waitNext((room) => room.game.history.length === 2);
+
+    /* ---------- 再从密排换到揭棋 ---------- */
+    const proposeJieqi = await post(`/api/rooms/${specialCode}/propose-mode`, {
+      ...credsOf(specialBlack), variant: 'jieqi',
+    });
+    const proposalJieqi = proposeJieqi.data.room.modeProposal;
+    await specialRedStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalJieqi.id);
+    await specialBlackStream.waitNext((room) => room.modeProposal && room.modeProposal.id === proposalJieqi.id);
+    const acceptJieqi = await post(`/api/rooms/${specialCode}/respond-mode`, {
+      ...credsOf(specialRed), proposalId: proposalJieqi.id, accept: true,
+    });
+    const jieqiSnapshot = acceptJieqi.data.room;
+    check('再次双方同意可从密排切换到揭棋', acceptJieqi.status === 200
+      && jieqiSnapshot.variant === 'jieqi' && jieqiSnapshot.game.variant === 'jieqi'
+      && jieqiSnapshot.game.history.length === 0
+      && jieqiSnapshot.game.board.length === 10 && jieqiSnapshot.game.board[0].length === 9);
+    check('揭棋快照：将帅明着，其余暗子隐藏真实棋种', jieqiSnapshot.game.board[9][4].type === 'general'
+      && jieqiSnapshot.game.board[9][4].hidden === false
+      && jieqiSnapshot.game.board[0][4].type === 'general'
+      && jieqiSnapshot.game.board[6][0].hidden === true
+      && jieqiSnapshot.game.board[6][0].type === null
+      && jieqiSnapshot.game.board[6][0].side === 'red'
+      && jieqiSnapshot.game.board[6][0].moveAs === 'pawn'
+      && jieqiSnapshot.game.board.flat().filter((p) => p && p.hidden).length === 30);
+    await specialRedStream.waitNext((room) => room.variant === 'jieqi' && room.game.history.length === 0);
+    await specialBlackStream.waitNext((room) => room.variant === 'jieqi' && room.game.history.length === 0);
+
+    const jieqiServerGame = spRoomState().game;
+    const jieqiCandidate = jieqiServerGame.getLegalMoves('red').find((m) =>
+      m.piece.hidden && m.from.row === 6 && m.from.col === 0);
+    const jieqiPick = jieqiCandidate || jieqiServerGame.getLegalMoves('red').find((m) => m.piece.hidden);
+    check('揭棋暗子具有按原位棋型计算的合法着法', Boolean(jieqiPick));
+    const jieqiMoveResp = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialRed), from: jieqiPick.from, to: jieqiPick.to, clientMoveId: 'jieqi-red-1',
+    });
+    const jieqiMoveEntry = jieqiMoveResp.data.room && jieqiMoveResp.data.room.game.history[0];
+    check('服务端接受揭棋暗子移动并在落点翻开', jieqiMoveResp.status === 200 && jieqiMoveEntry
+      && jieqiMoveEntry.move.revealed === true && jieqiMoveEntry.move.piece.hidden === false
+      && jieqiMoveEntry.notation.startsWith('揭·')
+      && jieqiMoveResp.data.room.game.board[jieqiPick.to.row][jieqiPick.to.col].hidden === false
+      && jieqiMoveResp.data.room.game.board[jieqiPick.from.row][jieqiPick.from.col] === null);
+    await specialRedStream.waitNext((room) => room.game.history.length === 1);
+    await specialBlackStream.waitNext((room) => room.game.history.length === 1);
+
     const specialState = await fetch(`${base}/api/rooms/${specialCode}/state?playerId=${specialRed.playerId}&token=${specialRed.token}`);
     const specialStateData = await specialState.json();
-    check('状态接口也返回规则和特性', specialState.status === 200
-      && specialStateData.room.game.variant === 'special'
-      && specialStateData.room.game.history[0].trait.name === '狂战之兵');
+    check('状态接口返回揭棋规则与已翻开的真实身份', specialState.status === 200
+      && specialStateData.room.game.variant === 'jieqi'
+      && specialStateData.room.game.history[0].move.revealed === true
+      && typeof specialStateData.room.game.history[0].move.piece.type === 'string');
+
+    const jieqiResign = await post(`/api/rooms/${specialCode}/resign`, credsOf(specialBlack));
+    check('揭棋房间按认输正常结算', jieqiResign.status === 200
+      && jieqiResign.data.room.game.winner === 'red' && jieqiResign.data.room.game.endReason === 'resign');
+    const jieqiRematch = await post(`/api/rooms/${specialCode}/rematch`, credsOf(specialRed));
+    check('揭棋再来一局保留玩法并重新洗牌暗置', jieqiRematch.status === 200
+      && jieqiRematch.data.room.variant === 'jieqi'
+      && jieqiRematch.data.room.game.variant === 'jieqi'
+      && jieqiRematch.data.room.game.history.length === 0
+      && jieqiRematch.data.room.game.turn === 'red'
+      && jieqiRematch.data.room.game.board.length === 10
+      && jieqiRematch.data.room.game.board.flat().filter((p) => p && p.hidden).length === 30
+      && jieqiRematch.data.room.game.board.flat().filter(Boolean).length === 32);
 
     /* ---------- 输入健壮性 ---------- */
     const malformed = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });

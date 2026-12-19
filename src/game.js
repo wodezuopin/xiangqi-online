@@ -12,6 +12,9 @@
    */
   class Game {
     constructor(options = {}) {
+      if (X.isFlipVariant(options.variant)) {
+        throw new Error('翻棋玩法请通过 Xiangqi.createGame({ variant }) 创建');
+      }
       this.variant = X.normalizeVariant(options.variant);
       this.reset();
     }
@@ -29,6 +32,9 @@
 
     /** 切换规则并重开一局（对局中由界面先确认） */
     setVariant(variant) {
+      if (X.isFlipVariant(variant)) {
+        throw new Error('请在界面中切换翻棋模式，Game.setVariant 只切换标准/特效模式');
+      }
       this.variant = X.normalizeVariant(variant);
       this.reset();
     }

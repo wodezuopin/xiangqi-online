@@ -264,6 +264,40 @@
       return data;
     }
 
+    async proposeMode(variant) {
+      if (!this.room || !this.you) throw new Error('尚未加入房间');
+      const data = await this.request(`/api/rooms/${encodeURIComponent(this.room.id)}/propose-mode`, {
+        playerId: this.you.playerId,
+        token: this.you.token,
+        variant,
+      });
+      if (data.room) this.applyRoom(data.room);
+      return data;
+    }
+
+    async respondMode(proposalId, accept) {
+      if (!this.room || !this.you) throw new Error('尚未加入房间');
+      const data = await this.request(`/api/rooms/${encodeURIComponent(this.room.id)}/respond-mode`, {
+        playerId: this.you.playerId,
+        token: this.you.token,
+        proposalId,
+        accept: Boolean(accept),
+      });
+      if (data.room) this.applyRoom(data.room);
+      return data;
+    }
+
+    async cancelModeProposal(proposalId) {
+      if (!this.room || !this.you) throw new Error('尚未加入房间');
+      const data = await this.request(`/api/rooms/${encodeURIComponent(this.room.id)}/cancel-mode`, {
+        playerId: this.you.playerId,
+        token: this.you.token,
+        proposalId,
+      });
+      if (data.room) this.applyRoom(data.room);
+      return data;
+    }
+
     async sendChat(text) {
       if (!this.room || !this.you) throw new Error('尚未加入房间');
       return this.request(`/api/rooms/${encodeURIComponent(this.room.id)}/chat`, {

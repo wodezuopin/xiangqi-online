@@ -8,7 +8,7 @@ const path = require('node:path');
 
 globalThis.window = globalThis;
 
-for (const name of ['constants', 'board', 'rules', 'notation', 'game']) {
+for (const name of ['constants', 'board', 'rules', 'notation', 'game', 'flip']) {
   require(path.join(__dirname, '..', 'src', `${name}.js`));
 }
 
