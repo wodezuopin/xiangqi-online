@@ -136,7 +136,7 @@ function createServer() {
       if (parts.length === 2) {
         if (req.method !== 'POST') return fail(res, 405, '请使用 POST');
         const body = await readJson(req);
-        const { room, player } = manager.create(body.name);
+        const { room, player } = manager.create(body.name, body.variant);
         return json(res, 201, {
           ok: true,
           roomId: room.id,

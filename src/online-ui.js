@@ -28,8 +28,12 @@
         createRoom: $('createRoom'),
         joinRoom: $('joinRoom'),
         lobbyClose: $('lobbyClose'),
+        lobbyRules: $('lobbyRules'),
+        lobbyRuleHint: $('lobbyRuleHint'),
         roomCard: $('roomCard'),
         roomCode: $('roomCode'),
+        roomRule: $('roomRule'),
+        roomRuleText: $('roomRuleText'),
         connDot: $('connDot'),
         roomPlayers: $('roomPlayers'),
         roomHint: $('roomHint'),
@@ -54,10 +58,13 @@
       this.tab = 'history';
       this.unread = 0;
       this.busy = false;
+      this.variant = 'normal';
+      this.lobbyVariantButtons = Array.from(this.els.lobbyRules.querySelectorAll('button[data-variant]'));
       this.chatSending = false;
       this.knownChatIds = new Set();
       this.toastTimer = null;
       this.restoreNickname();
+      this.setVariant(this.variant);
       this.bind();
     }
 
@@ -85,6 +92,11 @@
       els.lobbyClose.addEventListener('click', () => {
         this.closeLobby();
         if (this.actions.onCancelLobby) this.actions.onCancelLobby();
+      });
+      els.lobbyRules.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-variant]');
+        if (!button || button.disabled || this.busy) return;
+        this.setVariant(button.dataset.variant);
       });
 
       els.nickname.addEventListener('keydown', (event) => {
@@ -147,6 +159,25 @@
       this.busy = Boolean(busy);
       this.els.createRoom.disabled = this.busy;
       this.els.joinRoom.disabled = this.busy;
+      for (const button of this.lobbyVariantButtons) button.disabled = this.busy;
+    }
+
+    setVariant(variant) {
+      this.variant = X.normalizeVariant(variant);
+      const meta = X.VARIANT_META[this.variant];
+      for (const button of this.lobbyVariantButtons) {
+        const active = button.dataset.variant === this.variant;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      if (this.els.lobbyRuleHint) {
+        this.els.lobbyRuleHint.textContent = meta.tagline;
+        this.els.lobbyRuleHint.dataset.variant = this.variant;
+      }
+    }
+
+    getVariant() {
+      return this.variant;
     }
 
     readName() {
@@ -165,7 +196,7 @@
       this.setLobbyMessage('');
       this.setBusy(true);
       try {
-        await this.actions.onCreate(name);
+        await this.actions.onCreate(name, this.variant);
         this.closeLobby();
       } catch (error) {
         this.setLobbyMessage(error.message || '创建房间失败', 'error');
@@ -242,6 +273,11 @@
       els.roomCard.hidden = false;
       els.chatTab.hidden = false;
       els.roomCode.textContent = room.id;
+      const variant = X.normalizeVariant(room.game && room.game.variant);
+      const meta = X.VARIANT_META[variant];
+      els.roomRule.dataset.variant = variant;
+      els.roomRule.title = meta.desc;
+      els.roomRuleText.textContent = `规则 · ${meta.label}`;
       els.chatInput.disabled = false;
       this.renderPlayers(room, you);
       this.renderRoomControls(room, you);

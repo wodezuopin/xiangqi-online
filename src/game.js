@@ -11,7 +11,8 @@
    * 不涉及任何 DOM，可在 Node 中直接测试。
    */
   class Game {
-    constructor() {
+    constructor(options = {}) {
+      this.variant = X.normalizeVariant(options.variant);
       this.reset();
     }
 
@@ -26,16 +27,22 @@
       this.inCheck = false;
     }
 
+    /** 切换规则并重开一局（对局中由界面先确认） */
+    setVariant(variant) {
+      this.variant = X.normalizeVariant(variant);
+      this.reset();
+    }
+
     isOver() {
       return this.status === 'over';
     }
 
     getLegalMoves(side = this.turn) {
-      return Rules.generateLegalMoves(this.board, side);
+      return Rules.generateLegalMoves(this.board, side, this.variant);
     }
 
     getLegalMovesFrom(row, col) {
-      return Rules.legalMovesFrom(this.board, row, col);
+      return Rules.legalMovesFrom(this.board, row, col, this.variant);
     }
 
     /**
@@ -51,11 +58,12 @@
       if (!piece) return { ok: false, reason: 'empty' };
       if (piece.side !== this.turn) return { ok: false, reason: 'not-your-turn' };
 
-      const move = Rules.findLegalMove(this.board, this.turn, from, to);
+      const move = Rules.findLegalMove(this.board, this.turn, from, to, this.variant);
       if (!move) return { ok: false, reason: 'illegal' };
 
       const notation = X.Notation.describe(this.board, move);
       const snapshot = Board.clone(this.board);
+      const trait = Rules.describeTrait(this.board, move, this.variant);
 
       this.board = Rules.applyMove(this.board, move);
       this.history.push({
@@ -64,11 +72,12 @@
         snapshot,
         side: piece.side,
         captured: move.captured ? { ...move.captured } : null,
+        trait,
       });
       this.lastMove = move;
       this.turn = X.otherSide(this.turn);
 
-      this.inCheck = Rules.isInCheck(this.board, this.turn);
+      this.inCheck = Rules.isInCheck(this.board, this.turn, this.variant);
       const replies = this.getLegalMoves(this.turn);
       if (replies.length === 0) {
         this.status = 'over';
@@ -76,7 +85,7 @@
         this.endReason = this.inCheck ? 'checkmate' : 'stalemate';
       }
 
-      return { ok: true, move, notation };
+      return { ok: true, move, notation, trait };
     }
 
     undo() {
@@ -91,7 +100,7 @@
       this.lastMove = this.history.length
         ? this.history[this.history.length - 1].move
         : null;
-      this.inCheck = Rules.isInCheck(this.board, this.turn);
+      this.inCheck = Rules.isInCheck(this.board, this.turn, this.variant);
       return true;
     }
   }

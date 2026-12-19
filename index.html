@@ -12,7 +12,7 @@
       <div class="seal" aria-hidden="true">棋</div>
       <div class="brand-text">
         <h1>中国象棋</h1>
-        <p>楚河汉界 · 联网对弈</p>
+        <p>楚河汉界 · 双规则对弈</p>
       </div>
       <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true" title="开关对局音效">♪ 音效</button>
     </header>
@@ -22,6 +22,11 @@
         <div class="board-stage">
           <canvas id="board" width="600" height="660" aria-label="中国象棋棋盘"></canvas>
           <div class="check-flash" id="checkFlash" aria-hidden="true">将 军</div>
+          <div class="trait-banner" id="traitBanner" aria-hidden="true">
+            <span class="trait-banner-kicker">神兵觉醒</span>
+            <strong id="traitBannerName">破阵斩</strong>
+            <small id="traitBannerSub">车 · 斜向一格可吃子</small>
+          </div>
           <div class="result-backdrop" id="resultOverlay" hidden>
             <div class="result-card" role="dialog" aria-modal="false" aria-labelledby="resultTitle">
               <p class="result-kicker" id="resultKicker">对局结束</p>
@@ -45,11 +50,31 @@
           </div>
         </div>
 
+        <div class="rules-bar" id="rulesBar">
+          <div class="rules-bar-head">
+            <span class="rules-label">对弈规则</span>
+            <div class="rules-switch" id="rulesSwitch" role="group" aria-label="选择规则模式">
+              <button type="button" data-variant="normal" class="active" aria-pressed="true">正常模式</button>
+              <button type="button" data-variant="special" aria-pressed="false"><span class="spark" aria-hidden="true">✦</span> 特殊模式</button>
+            </div>
+          </div>
+          <p class="rules-desc" id="rulesDesc">标准中国象棋走子与胜负规则；吃子时有夸张爆炸。</p>
+          <details class="trait-guide" id="traitGuide" open hidden>
+            <summary><span>神兵觉醒图鉴</span><em>七类棋子 · 专属特性</em></summary>
+            <ul class="trait-list" id="traitList"></ul>
+          </details>
+          <p class="skill-callout" id="skillCallout" hidden aria-live="polite"></p>
+        </div>
+
         <div class="room-card" id="roomCard" hidden>
           <div class="room-head">
             <span class="room-label">房间</span>
             <b class="room-code" id="roomCode">-----</b>
             <span class="conn-dot" id="connDot" data-status="idle" title="未连接"></span>
+          </div>
+          <div class="room-rule" id="roomRule" data-variant="normal" title="">
+            <span class="room-rule-orb" aria-hidden="true">✦</span>
+            <span id="roomRuleText">规则 · 正常模式</span>
           </div>
           <div class="room-players" id="roomPlayers"></div>
           <div class="room-actions">
@@ -105,7 +130,7 @@
       </aside>
     </main>
 
-    <footer class="foot">本地双人 · 人机 · 联网对战</footer>
+    <footer class="foot">本地双人 · 人机 · 联网对战 · 正常 / 特殊双模式</footer>
   </div>
 
   <div class="modal-backdrop" id="lobby" hidden>
@@ -114,13 +139,21 @@
         <div class="seal small" aria-hidden="true">联</div>
         <div>
           <h2 id="lobbyTitle">联网对战</h2>
-          <p class="lobby-sub">创建房间，把邀请链接发给朋友；先到者执红。</p>
+          <p class="lobby-sub">创建时选择规则，把邀请链接发给朋友；先到者执红，加入方沿用房间规则。</p>
         </div>
       </div>
       <label class="lobby-field">
         <span>你的昵称</span>
         <input id="nickname" maxlength="12" placeholder="例如：棋痴" autocomplete="nickname" />
       </label>
+      <fieldset class="lobby-rules" id="lobbyRules">
+        <legend>创建房间的规则 <small>加入方自动沿用</small></legend>
+        <div class="lobby-rule-options">
+          <button type="button" data-variant="normal" class="active" aria-pressed="true"><b>正常模式</b><small>经典规则</small></button>
+          <button type="button" data-variant="special" aria-pressed="false"><b>特殊模式</b><small>神兵觉醒</small></button>
+        </div>
+        <p class="lobby-rule-hint" id="lobbyRuleHint" data-variant="normal">经典规则 · 爆裂吃子</p>
+      </fieldset>
       <button id="createRoom" class="btn primary block" type="button">创建房间</button>
       <div class="or"><span>或输入房间号加入</span></div>
       <label class="lobby-field">

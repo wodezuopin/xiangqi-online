@@ -326,6 +326,101 @@ function openStream(port, code, creds) {
     const longName = await post('/api/rooms', { name: '超长昵称超长昵称超长昵称超长昵称超长昵称' });
     check('昵称被限制在 12 字以内', longName.status === 201 && longName.data.name.length === 12);
 
+    /* ---------- 规则模式：神兵觉醒 ---------- */
+    const specialCreated = await post('/api/rooms', { name: '神兵房主', variant: 'special' });
+    const specialCode = specialCreated.data.roomId;
+    const specialRed = specialCreated.data;
+    check('创建房间可选择特殊模式', specialCreated.status === 201
+      && specialCreated.data.room.game.variant === 'special'
+      && specialCreated.data.room.variant === 'special');
+    check('创建快照不泄露令牌与非法字段', specialCreated.status === 201
+      && !JSON.stringify(specialCreated.data.room).includes(specialRed.token)
+      && specialCreated.data.room.game.variant === 'special');
+
+    const specialJoined = await post(`/api/rooms/${specialCode}/join`, { name: '神兵黑方' });
+    const specialBlack = specialJoined.data;
+    check('加入方自动沿用房间的特殊规则', specialJoined.status === 200
+      && specialJoined.data.room.game.variant === 'special'
+      && specialJoined.data.room.variant === 'special'
+      && specialJoined.data.color === 'black');
+
+    const specialRedStream = open(specialCode, credsOf(specialRed));
+    const specialBlackStream = open(specialCode, credsOf(specialBlack));
+    await specialRedStream.started;
+    await specialBlackStream.started;
+    await specialRedStream.waitNext((room) => room.players.length === 2);
+    await specialBlackStream.waitNext((room) => room.players.length === 2);
+
+    const specialMove = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialRed), from: { row: 6, col: 0 }, to: { row: 6, col: 1 }, clientMoveId: 'special-red-1',
+    });
+    const specialEntry = specialMove.data.room && specialMove.data.room.game.history.slice(-1)[0];
+    check('服务端接受特殊模式下的未过河兵横走', specialMove.status === 200 && specialMove.data.ok === true
+      && specialEntry && specialEntry.move.from.row === 6 && specialEntry.move.from.col === 0
+      && specialEntry.move.to.row === 6 && specialEntry.move.to.col === 1
+      && specialMove.data.room.game.turn === 'black'
+      && specialMove.data.room.game.variant === 'special');
+    check('特殊着法的特性写入棋盘快照', Boolean(specialEntry && specialEntry.trait)
+      && specialEntry.trait.name === '狂战之兵' && specialEntry.trait.triggered === true);
+
+    const specialSeenByBlack = await specialBlackStream.waitNext((room) => room.game.history.length === 1);
+    check('SSE 广播保留特殊规则与特性', specialSeenByBlack.game.variant === 'special'
+      && specialSeenByBlack.game.history[0].trait
+      && specialSeenByBlack.game.history[0].trait.name === '狂战之兵'
+      && specialSeenByBlack.game.history[0].trait.triggered === true);
+    await specialRedStream.waitNext((room) => room.game.history.length === 1);
+
+    const specialReply = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialBlack), from: { row: 3, col: 0 }, to: { row: 3, col: 1 }, clientMoveId: 'special-black-1',
+    });
+    const specialReplyEntry = specialReply.data.room && specialReply.data.room.game.history.slice(-1)[0];
+    check('黑方同样可用特殊走法且带特性', specialReply.status === 200
+      && specialReplyEntry && specialReplyEntry.trait && specialReplyEntry.trait.triggered === true
+      && specialReply.data.room.game.turn === 'red');
+    await specialRedStream.waitNext((room) => room.game.history.length === 2);
+    await specialBlackStream.waitNext((room) => room.game.history.length === 2);
+
+    // 对照：相同坐标在正常模式里必须继续被拒绝
+    const normalCreated = await post('/api/rooms', { name: '正常房主' });
+    const normalJoined = await post(`/api/rooms/${normalCreated.data.roomId}/join`, { name: '正常黑方' });
+    check('正常模式房间默认 normal', normalCreated.status === 201
+      && normalCreated.data.room.game.variant === 'normal'
+      && normalJoined.data.room.game.variant === 'normal');
+    const normalRejected = await post(`/api/rooms/${normalCreated.data.roomId}/move`, {
+      ...credsOf(normalCreated.data), from: { row: 6, col: 0 }, to: { row: 6, col: 1 },
+      clientMoveId: 'normal-rejected-1',
+    });
+    check('正常模式仍然拒绝未过河兵横走', normalRejected.status === 409
+      && normalRejected.data.ok === false && normalRejected.data.code === 'illegal'
+      && normalRejected.data.room === undefined);
+    const fallbackVariant = await post('/api/rooms', { name: '未知模式', variant: 'anything-else' });
+    check('非法规则值安全回退到 normal', fallbackVariant.status === 201
+      && fallbackVariant.data.room.game.variant === 'normal'
+      && fallbackVariant.data.room.variant === 'normal');
+
+    const specialResign = await post(`/api/rooms/${specialCode}/resign`, credsOf(specialBlack));
+    check('特殊房间正常结算认输', specialResign.status === 200
+      && specialResign.data.room.game.winner === 'red'
+      && specialResign.data.room.game.endReason === 'resign');
+    const specialRematch = await post(`/api/rooms/${specialCode}/rematch`, credsOf(specialRed));
+    check('再来一局保留特殊模式并重置棋盘', specialRematch.status === 200
+      && specialRematch.data.room.game.variant === 'special'
+      && specialRematch.data.room.variant === 'special'
+      && specialRematch.data.room.game.history.length === 0
+      && specialRematch.data.room.game.turn === 'red'
+      && specialRematch.data.room.game.board.flat().filter(Boolean).length === 32);
+    const specialAgain = await post(`/api/rooms/${specialCode}/move`, {
+      ...credsOf(specialRed), from: { row: 6, col: 4 }, to: { row: 6, col: 5 }, clientMoveId: 'special-red-again',
+    });
+    check('重开后的特殊房间仍接受觉醒走法', specialAgain.status === 200
+      && specialAgain.data.room.game.history[0].trait
+      && specialAgain.data.room.game.history[0].trait.triggered === true);
+    const specialState = await fetch(`${base}/api/rooms/${specialCode}/state?playerId=${specialRed.playerId}&token=${specialRed.token}`);
+    const specialStateData = await specialState.json();
+    check('状态接口也返回规则和特性', specialState.status === 200
+      && specialStateData.room.game.variant === 'special'
+      && specialStateData.room.game.history[0].trait.name === '狂战之兵');
+
     /* ---------- 输入健壮性 ---------- */
     const malformed = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });
     check('非法 JSON 返回 400 而不是崩溃', malformed.status === 400);

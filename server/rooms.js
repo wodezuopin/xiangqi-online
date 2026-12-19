@@ -39,6 +39,7 @@ function publicMember(member) {
 
 function gameSnapshot(game) {
   return {
+    variant: game.variant,
     board: game.board,
     turn: game.turn,
     status: game.status,
@@ -51,6 +52,7 @@ function gameSnapshot(game) {
       notation: entry.notation,
       side: entry.side,
       captured: entry.captured,
+      trait: entry.trait || null,
     })),
   };
 }
@@ -79,7 +81,7 @@ function writeEvent(res, event, data) {
 }
 
 class Room {
-  constructor(id, manager) {
+  constructor(id, manager, variant) {
     this.id = id;
     this.manager = manager;
     this.X = manager.X;
@@ -87,7 +89,8 @@ class Room {
     this.updatedAt = Date.now();
     this.version = 0;
     this.members = [];
-    this.game = new this.X.Game();
+    this.variant = this.X.normalizeVariant(variant);
+    this.game = new this.X.Game({ variant: this.variant });
     this.chat = [];
     this.clients = new Set();
     this.lastMoveId = new Map();
@@ -160,6 +163,7 @@ class Room {
       version: this.version,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
+      variant: this.variant,
       started: this.hasBothPlayers(),
       players: this.members.filter((m) => m.role === 'player').map(publicMember),
       spectators: this.members.filter((m) => m.role === 'spectator').map(publicMember),
@@ -335,10 +339,10 @@ class RoomManager {
     if (this.cleanupTimer.unref) this.cleanupTimer.unref();
   }
 
-  create(name) {
+  create(name, variant) {
     let id = randomRoomCode();
     while (this.rooms.has(id)) id = randomRoomCode();
-    const room = new Room(id, this);
+    const room = new Room(id, this, variant);
     const player = room.addPlayer(name);
     this.rooms.set(id, room);
     return { room, player };

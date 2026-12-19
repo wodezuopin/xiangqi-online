@@ -314,6 +314,150 @@ section('中文记谱');
   assert(Notation.describe(twoRooks, { from: { row: 6, col: 0 }, to: { row: 6, col: 1 }, piece: back, captured: null }) === '后车平八', '后车平八');
 }
 
+/* ------------------------------ 特殊模式 · 神兵觉醒 ------------------------------ */
+
+section('特殊模式 · 神兵觉醒');
+{
+  const special = (moves, row, col) => moves.some((m) => m.to.row === row && m.to.col === col);
+
+  assert(X.normalizeVariant(undefined) === 'normal', '缺省规则模式为 normal');
+  assert(X.normalizeVariant('special') === 'special', 'special 规则模式被识别');
+  assert(X.normalizeVariant('unknown') === 'normal', '未知规则模式回退 normal');
+  assert(X.TRAIT_ORDER.length === 7, '共有 7 类棋子的专属特性');
+  assert(X.TRAIT_ORDER.every((type) => X.TRAITS[type] && X.TRAITS[type].name && X.TRAITS[type].rule), '每种特性都有名称与规则说明');
+
+  const initial = Board.createInitial();
+  assert(Rules.generateLegalMoves(initial, RED, 'normal').length === 44, 'normal 初始合法着法仍为 44');
+  assert(Rules.generateLegalMoves(initial, RED, 'special').length > 44, 'special 初始合法着法应多于 44');
+  assert(Rules.generateLegalMoves(initial, BLACK, 'special').length > 44, '黑方同样获得所有觉醒特性');
+  console.log(`  special 初始合法着法：红 ${Rules.generateLegalMoves(initial, RED, 'special').length}，黑 ${Rules.generateLegalMoves(initial, BLACK, 'special').length}`);
+
+  // 车 · 破阵斩
+  let board = position([[5, 4, 'rook', RED], [4, 3, 'pawn', BLACK]]);
+  assert(!special(Rules.pieceMoves(board, 5, 4), 4, 3), 'normal：车不能斜吃');
+  const rookDiag = Rules.pieceMoves(board, 5, 4, 'special').find((m) => m.to.row === 4 && m.to.col === 3);
+  assert(Boolean(rookDiag) && rookDiag.captured && rookDiag.captured.type === 'pawn', 'special：车可斜向一格吃子');
+  let freeRook = position([[5, 4, 'rook', RED]]);
+  assert(!special(Rules.pieceMoves(freeRook, 5, 4, 'special'), 4, 3), '破阵斩只允许斜吃，不可斜走空格');
+  assert(Rules.describeTrait(board, rookDiag, 'special').name === '破阵斩' && Rules.describeTrait(board, rookDiag, 'special').triggered, '车斜吃触发破阵斩');
+  assert(Rules.describeTrait(board, Rules.pieceMoves(board, 5, 4, 'special').find((m) => m.to.row === 5 && m.to.col === 5), 'special').triggered === false, '车直走不标记为破阵斩触发');
+  assert(Rules.describeTrait(board, rookDiag, 'normal') === null, 'normal 模式没有特性描述');
+
+  // 马 · 天马行空
+  board = position([[5, 4, 'horse', RED], [4, 4, 'pawn', RED]]);
+  assert(!special(Rules.pieceMoves(board, 5, 4), 3, 3), 'normal：蹩马腿不能跳');
+  const jump = Rules.pieceMoves(board, 5, 4, 'special').find((m) => m.to.row === 3 && m.to.col === 3);
+  assert(Boolean(jump), 'special：马无视蹩马腿仍可跳');
+  assert(special(Rules.pieceMoves(board, 5, 4, 'special'), 3, 5), 'special：蹩腿两侧都可通过');
+  assert(Rules.describeTrait(board, jump, 'special').name === '天马行空' && Rules.describeTrait(board, jump, 'special').triggered, '被蹩腿仍跳出标记天马行空触发');
+  const freeHorse = position([[5, 4, 'horse', RED]]);
+  assert(Rules.describeTrait(freeHorse, Rules.pieceMoves(freeHorse, 5, 4, 'special').find((m) => m.to.row === 3 && m.to.col === 3), 'special').triggered === false, '未被蹩腿的普通马步不触发');
+
+  // 炮 · 火力全开
+  board = position([[7, 4, 'cannon', RED], [2, 4, 'rook', BLACK]]);
+  assert(!special(Rules.pieceMoves(board, 7, 4), 2, 4), 'normal：无炮架不能吃子');
+  const direct = Rules.pieceMoves(board, 7, 4, 'special').find((m) => m.to.row === 2 && m.to.col === 4);
+  assert(Boolean(direct) && direct.captured && direct.captured.type === 'rook', 'special：炮无炮架可直击首枚敌子');
+  assert(Rules.describeTrait(board, direct, 'special').name === '火力全开' && Rules.describeTrait(board, direct, 'special').triggered, '无架直击标记火力全开触发');
+  board = position([[7, 4, 'cannon', RED], [5, 4, 'pawn', RED], [2, 4, 'rook', BLACK]]);
+  assert(special(Rules.pieceMoves(board, 7, 4), 2, 4) && special(Rules.pieceMoves(board, 7, 4, 'special'), 2, 4), '仍保留隔一子轰击');
+  assert(!special(Rules.pieceMoves(board, 7, 4, 'special'), 5, 4), '火力全开不能吃掉己方炮架');
+  const overScreen = Rules.pieceMoves(board, 7, 4, 'special').find((m) => m.to.row === 2 && m.to.col === 4);
+  assert(Rules.describeTrait(board, overScreen, 'special').triggered === false, '隔炮架轰击是常规走法，不标记为超规触发');
+  board = position([[7, 4, 'cannon', RED], [5, 4, 'pawn', BLACK], [2, 4, 'rook', BLACK]]);
+  const doubleTarget = Rules.pieceMoves(board, 7, 4, 'special');
+  assert(special(doubleTarget, 5, 4) && special(doubleTarget, 2, 4), 'special：炮可直击首敌，也可借其作炮架轰击后方敌子');
+
+  // 相/象 · 飞象过河
+  board = position([[5, 2, 'elephant', RED]]);
+  assert(!special(Rules.pieceMoves(board, 5, 2), 3, 4), 'normal：相不能过河');
+  const fly = Rules.pieceMoves(board, 5, 2, 'special').find((m) => m.to.row === 3 && m.to.col === 4);
+  assert(Boolean(fly), 'special：相可飞越河界');
+  assert(Rules.describeTrait(board, fly, 'special').name === '飞象过河' && Rules.describeTrait(board, fly, 'special').triggered, '过河飞相标记飞象过河触发');
+  board = position([[5, 2, 'elephant', RED], [4, 3, 'pawn', RED]]);
+  assert(!special(Rules.pieceMoves(board, 5, 2, 'special'), 3, 4), 'special：塞象眼时仍不能飞过河');
+  board = position([[9, 2, 'elephant', RED]]);
+  assert(Rules.describeTrait(board, Rules.pieceMoves(board, 9, 2, 'special').find((m) => m.to.row === 7 && m.to.col === 4), 'special').triggered === false, '己方半场普通飞相不触发');
+
+  // 仕/士 · 金钟护卫
+  board = position([[9, 3, 'advisor', RED]]);
+  assert(!special(Rules.pieceMoves(board, 9, 3), 9, 4), 'normal：仕不能直走');
+  const advisorStep = Rules.pieceMoves(board, 9, 3, 'special').find((m) => m.to.row === 9 && m.to.col === 4);
+  assert(Boolean(advisorStep), 'special：仕在九宫内可直走一格');
+  assert(Rules.describeTrait(board, advisorStep, 'special').name === '金钟护卫' && Rules.describeTrait(board, advisorStep, 'special').triggered, '仕直走触发金钟护卫');
+  assert(!special(Rules.pieceMoves(board, 9, 3, 'special'), 9, 2), '金钟护卫不能直走离开九宫');
+  const advisorVertical = position([[8, 4, 'advisor', RED]]);
+  const verticalStep = Rules.pieceMoves(advisorVertical, 8, 4, 'special').find((m) => m.to.row === 9 && m.to.col === 4);
+  assert(Boolean(verticalStep) && Rules.describeTrait(advisorVertical, verticalStep, 'special').triggered, '仕纵向直走同样触发金钟护卫');
+  const diagAdvisor = Rules.pieceMoves(board, 9, 3, 'special').find((m) => m.to.row === 8 && m.to.col === 4);
+  assert(Rules.describeTrait(board, diagAdvisor, 'special').triggered === false, '仕斜走是常规走法，不触发');
+
+  // 帅/将 · 帝王之怒
+  board = position([[9, 4, 'general', RED]]);
+  assert(!special(Rules.pieceMoves(board, 9, 4), 8, 3), 'normal：帅不能斜走');
+  const emperorStep = Rules.pieceMoves(board, 9, 4, 'special').find((m) => m.to.row === 8 && m.to.col === 3);
+  assert(Boolean(emperorStep), 'special：帅在九宫内可斜走一格');
+  assert(Rules.describeTrait(board, emperorStep, 'special').name === '帝王之怒' && Rules.describeTrait(board, emperorStep, 'special').triggered, '帅斜走触发帝王之怒');
+  assert(!special(Rules.pieceMoves(board, 9, 4, 'special'), 8, 6) && !special(Rules.pieceMoves(board, 9, 4, 'special'), 8, 2), '帝王之怒斜走不能离开九宫');
+  const straightGeneral = Rules.pieceMoves(board, 9, 4, 'special').find((m) => m.to.row === 8 && m.to.col === 4);
+  assert(Rules.describeTrait(board, straightGeneral, 'special').triggered === false, '帅直走是常规走法，不触发');
+
+  // 兵/卒 · 狂战之兵
+  board = position([[6, 4, 'pawn', RED]]);
+  assert(!special(Rules.pieceMoves(board, 6, 4), 6, 3), 'normal：未过河兵不能横走');
+  const earlySide = Rules.pieceMoves(board, 6, 4, 'special').find((m) => m.to.row === 6 && m.to.col === 3);
+  assert(Boolean(earlySide) && special(Rules.pieceMoves(board, 6, 4, 'special'), 6, 5), 'special：未过河兵可左右横走');
+  assert(!special(Rules.pieceMoves(board, 6, 4, 'special'), 7, 4), 'special：未过河兵不能后退');
+  assert(Rules.describeTrait(board, earlySide, 'special').name === '狂战之兵' && Rules.describeTrait(board, earlySide, 'special').triggered, '未过河横走触发狂战之兵');
+  board = position([[4, 4, 'pawn', RED]]);
+  const backStep = Rules.pieceMoves(board, 4, 4, 'special').find((m) => m.to.row === 5 && m.to.col === 4);
+  assert(Boolean(backStep), 'special：过河兵可后退一格');
+  assert(Rules.describeTrait(board, backStep, 'special').triggered, '过河后退触发狂战之兵');
+  const grownSide = Rules.pieceMoves(board, 4, 4, 'special').find((m) => m.to.row === 4 && m.to.col === 3);
+  assert(Rules.describeTrait(board, grownSide, 'special').triggered === false, '过河后横走是常规走法，不触发');
+  board = position([[3, 4, 'pawn', BLACK]]);
+  assert(special(Rules.pieceMoves(board, 3, 4, 'special'), 3, 5) && !special(Rules.pieceMoves(board, 3, 4, 'special'), 2, 4), '特殊模式黑卒未过河也可横走，不能后退');
+  board = position([[5, 4, 'pawn', BLACK]]);
+  assert(special(Rules.pieceMoves(board, 5, 4, 'special'), 4, 4), '特殊模式黑卒过河后可后退');
+
+  // 特殊走法参与将军判断与合法着法过滤
+  board = position([[0, 4, 'general', BLACK], [2, 2, 'elephant', RED], [9, 3, 'general', RED]]);
+  assert(!Rules.isInCheck(board, BLACK, 'normal'), 'normal：飞过河的相不构成攻击');
+  assert(Rules.isInCheck(board, BLACK, 'special'), 'special：过河相可将军');
+  board = position([[0, 4, 'general', BLACK], [2, 3, 'rook', RED], [9, 3, 'general', RED]]);
+  const normals = Rules.legalMovesFrom(board, 0, 4, 'normal');
+  const specials = Rules.legalMovesFrom(board, 0, 4, 'special');
+  assert(special(normals, 1, 4), 'normal：黑将可走到 (1,4)');
+  assert(!special(specials, 1, 4), 'special：不能走进斜线车 (2,3) 的攻击范围');
+  assert(special(specials, 1, 5), 'special：黑将仍可走到安全格');
+
+  // Game 接入
+  const normalGame = new Game();
+  assert(normalGame.variant === 'normal', 'Game 默认 normal');
+  assert(normalGame.play({ row: 6, col: 0 }, { row: 6, col: 1 }).ok === false, 'normal：未过河兵横走仍非法');
+  const specialGame = new Game({ variant: 'special' });
+  assert(specialGame.variant === 'special', 'Game 接受 variant 选项');
+  const yokai = specialGame.play({ row: 6, col: 0 }, { row: 6, col: 1 });
+  assert(yokai.ok && yokai.trait && yokai.trait.name === '狂战之兵' && yokai.trait.triggered, 'special：Game.play 接受兵横走并返回特性');
+  assert(specialGame.history[0].trait && specialGame.history[0].trait.name === '狂战之兵', '特殊走法特性写入历史');
+  assert(specialGame.board[6][1] && !specialGame.board[6][0], '特殊走法真实移动棋子');
+  assert(specialGame.undo() && specialGame.variant === 'special' && specialGame.board[6][0] && !specialGame.board[6][1], '悔棋恢复棋盘且保留规则');
+  const normalTrait = specialGame.play({ row: 6, col: 4 }, { row: 5, col: 4 });
+  assert(normalTrait.ok && normalTrait.trait && normalTrait.trait.triggered === false, 'special：常规走法也带特性但不标记触发');
+  assert(new Game().play({ row: 7, col: 7 }, { row: 7, col: 4 }).trait === null, 'normal：Game.play 返回的 trait 为 null');
+  const fresh = new Game({ variant: 'special' });
+  fresh.play({ row: 6, col: 0 }, { row: 6, col: 1 });
+  fresh.setVariant('normal');
+  assert(fresh.variant === 'normal' && fresh.history.length === 0 && fresh.turn === RED && Board.countPieces(fresh.board, RED) + Board.countPieces(fresh.board, BLACK) === 32, '切换规则会重置为完整标准开局');
+
+  // AI 复用 Game.getLegalMoves，在特殊模式下也应从新走法集合里选择
+  const specialAiGame = new Game({ variant: 'special' });
+  const specialAiMoves = specialAiGame.getLegalMoves(RED);
+  const specialAiPick = AI.chooseMove(specialAiGame, RED);
+  assert(specialAiMoves.length > 44 && Boolean(specialAiPick) && specialAiMoves.some((m) => m.from.row === specialAiPick.from.row
+    && m.from.col === specialAiPick.from.col && m.to.row === specialAiPick.to.row && m.to.col === specialAiPick.to.col), '特殊模式 AI 给出的着法属于特殊合法着法');
+}
+
 /* ------------------------------ AI ------------------------------ */
 
 section('AI 占位实现');

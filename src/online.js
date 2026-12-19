@@ -143,8 +143,8 @@
       return location.origin;
     }
 
-    async createRoom(name) {
-      const data = await this.request('/api/rooms', { name });
+    async createRoom(name, variant = X.VARIANTS.NORMAL) {
+      const data = await this.request('/api/rooms', { name, variant: X.normalizeVariant(variant) });
       this.adopt(data);
       this.connect();
       return data;

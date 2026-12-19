@@ -734,6 +734,296 @@ async function main() {
     check(mobile.tabsVisible, '手机端应保留棋谱标签');
     await screenshot(page1, '09-mobile.png');
 
+    console.log('[14] 特殊模式：规则开关与专属特性');
+    await clickSelector(page1, '#rulesSwitch button[data-variant="special"]');
+    await sleep(320);
+    const mobileSpecial = await evaluate(page1, `(() => {
+      const guide = document.getElementById('traitGuide');
+      return {
+        variant: window.XiangqiApp.localGame.variant,
+        guideHidden: guide.hidden,
+        guideWidth: Math.round(guide.getBoundingClientRect().width),
+        panelWidth: Math.round(document.querySelector('.panel').getBoundingClientRect().width),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+    })()`);
+    check(mobileSpecial.variant === 'special' && !mobileSpecial.guideHidden && mobileSpecial.guideWidth <= mobileSpecial.panelWidth, '430px 手机视口下特殊图鉴完整显示在面板内');
+    check(mobileSpecial.overflow <= 0, `手机端特殊模式不应横向溢出，实际 ${mobileSpecial.overflow}px`);
+    await screenshot(page1, '13-special-mobile.png');
+    await page1.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false,
+    });
+    await sleep(300);
+    await clickSelector(page1, '#newGame');
+    await clickSelector(page1, '#rulesSwitch button[data-variant="special"]');
+    const specialUi = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      return {
+        variant: app.localGame.variant,
+        active: document.querySelector('#rulesSwitch button.active').dataset.variant,
+        pressed: document.querySelector('#rulesSwitch button[data-variant="special"]').getAttribute('aria-pressed'),
+        boardVariant: document.getElementById('boardCard').dataset.variant,
+        guideHidden: document.getElementById('traitGuide').hidden,
+        guideOpen: document.getElementById('traitGuide').open,
+        traitCount: document.querySelectorAll('#traitList .trait-item').length,
+        traitNames: [...document.querySelectorAll('#traitList .trait-item b')].map(n => n.textContent),
+        traitRules: document.querySelectorAll('#traitList .trait-rule').length,
+        desc: document.getElementById('rulesDesc').textContent,
+        hint: document.getElementById('hint').textContent,
+        calloutHidden: document.getElementById('skillCallout').hidden,
+        normalGameMoves: app.renderer._game.variant,
+        overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    })()`);
+    check(specialUi.variant === 'special' && specialUi.active === 'special' && specialUi.pressed === 'true', '点击“特殊模式”后规则状态切换为 special');
+    check(specialUi.boardVariant === 'special' && specialUi.normalGameMoves === 'special', '棋盘进入星穹觉醒外观');
+    check(specialUi.guideHidden === false && specialUi.guideOpen, '特殊模式下“神兵觉醒图鉴”自动展开');
+    check(specialUi.traitCount === 7 && specialUi.traitRules === 7 && specialUi.traitNames.join(',') === '破阵斩,天马行空,火力全开,飞象过河,金钟护卫,帝王之怒,狂战之兵', '图鉴列出七类棋子的专属特性');
+    check(specialUi.desc.includes('双方棋子') && specialUi.hint.includes('神兵觉醒') && !specialUi.calloutHidden, '特殊规则说明与提示同步更新');
+    check(!specialUi.overflowing, '特殊模式侧栏不造成横向滚动');
+
+    await clickCell(page1, 6, 0);
+    const specialTargets = await evaluate(page1, `window.XiangqiApp.ui.targets.map(m => m.to.row + ':' + m.to.col)`);
+    check(specialTargets.includes('6:1') && specialTargets.includes('5:0'), '特殊模式选兵可出现横走与前进目标');
+    await clickCell(page1, 6, 1);
+    const specialMoveUi = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      const last = app.game.history[app.game.history.length - 1];
+      const banner = document.getElementById('traitBanner');
+      return {
+        n: app.game.history.length,
+        notation: last && last.notation,
+        trait: last && last.trait,
+        animation: Boolean(app.renderer.animation),
+        particles: app.renderer.particles.length,
+        fxKinds: [...new Set(app.renderer.fx.map(e => e.kind))],
+        bannerShown: banner.classList.contains('show'),
+        bannerTriggered: banner.dataset.triggered,
+        bannerType: banner.dataset.type,
+        bannerText: banner.textContent,
+        bannerOpacity: getComputedStyle(banner).opacity,
+        callout: document.getElementById('skillCallout').textContent,
+        lastTrait: app.ui.lastTrait && app.ui.lastTrait.name,
+        pawnAtOld: app.game.board[6][0],
+        pawnAtNew: app.game.board[6][1] && app.game.board[6][1].type,
+      };
+    })()`);
+    check(specialMoveUi.n === 1 && specialMoveUi.pawnAtNew === 'pawn' && !specialMoveUi.pawnAtOld, '浏览器中特殊模式下未过河兵成功横走');
+    check(specialMoveUi.trait && specialMoveUi.trait.name === '狂战之兵' && specialMoveUi.trait.triggered === true, '特殊走法返回并记录狂战之兵特性');
+    check(specialMoveUi.particles > 0 && specialMoveUi.fxKinds.includes('slash') && specialMoveUi.animation, '狂战之兵触发专属斩击、粒子与滑行动画');
+    check(specialMoveUi.bannerShown && specialMoveUi.bannerTriggered === 'true' && specialMoveUi.bannerType === 'pawn'
+      && specialMoveUi.bannerText.includes('狂战之兵'), '觉醒横幅展示特性名称与触发状态');
+    check(specialMoveUi.callout.includes('狂战之兵') && specialMoveUi.lastTrait === '狂战之兵', '侧栏显示最近触发的棋子特性');
+    await sleep(40);
+    await screenshot(page1, '10-special-awakening.png');
+    await sleep(1400);
+
+    console.log('[15] 特殊模式：直击爆炸与悔棋');
+    await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      const g = app.localGame;
+      const X = window.Xiangqi;
+      g.reset();
+      const board = Array.from({ length: 10 }, () => Array(9).fill(null));
+      board[0][4] = { type: 'general', side: 'black' };
+      board[9][4] = { type: 'general', side: 'red' };
+      board[4][4] = { type: 'pawn', side: 'black' };
+      board[7][4] = { type: 'cannon', side: 'red' };
+      g.board = board;
+      g.turn = 'red';
+      g.status = 'playing';
+      g.winner = null;
+      g.endReason = null;
+      g.history = [];
+      g.lastMove = null;
+      g.inCheck = X.Rules.isInCheck(board, 'red', g.variant);
+      app.ui.selected = null;
+      app.ui.targets = [];
+      app.ui.lastTrait = null;
+      app.renderer.clearEffects();
+      return true;
+    })()`);
+    await clickCell(page1, 7, 4);
+    const cannonTargets = await evaluate(page1, `window.XiangqiApp.ui.targets.map(m => m.to.row + ':' + m.to.col)`);
+    check(cannonTargets.includes('4:4') && cannonTargets.includes('0:4'), '特殊模式的炮无需炮架即可瞄准首敌与后方目标');
+    await clickCell(page1, 4, 4);
+    const boomState = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      const last = app.game.history[app.game.history.length - 1];
+      return {
+        trait: last && last.trait,
+        captured: last && last.captured && last.captured.type,
+        pieces: app.game.board.flat().filter(Boolean).length,
+        inCheck: app.game.inCheck,
+        fxKinds: [...new Set(app.renderer.fx.map(e => e.kind))],
+        particles: app.renderer.particles.length,
+        flashes: app.renderer.fx.filter(e => e.kind === 'flash').length,
+        rings: app.renderer.fx.filter(e => e.kind === 'ring').length,
+        bannerText: document.getElementById('traitBanner').textContent,
+        quake: document.getElementById('boardCard').classList.contains('quake-special'),
+        status: document.getElementById('statusText').textContent,
+        callout: document.getElementById('skillCallout').textContent,
+      };
+    })()`);
+    check(boomState.trait && boomState.trait.name === '火力全开' && boomState.trait.triggered === true && boomState.captured === 'pawn', '无炮架直击黑卒被接受并触发火力全开');
+    check(boomState.pieces === 3 && boomState.inCheck === true && boomState.status.includes('将军'), '直击吃掉黑卒并依特殊炮规将黑将一军');
+    check(boomState.particles > 60 && boomState.fxKinds.includes('flash') && boomState.fxKinds.includes('ring') && boomState.flashes >= 1 && boomState.rings >= 3, '吃子产生多层冲击波、闪光与大量粒子');
+    check(boomState.quake && boomState.bannerText.includes('火力全开') && boomState.callout.includes('火力全开'), '吃子大爆炸伴随震屏、专属横幅与侧栏觉醒记录');
+    await sleep(150);
+    await screenshot(page1, '11-special-explosion.png');
+    await sleep(1200);
+    await clickSelector(page1, '#undo');
+    const afterSpecialUndo = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      return {
+        n: app.game.history.length,
+        turn: app.game.turn,
+        variant: app.game.variant,
+        piece: app.game.board[4][4] && app.game.board[4][4].type,
+        lastTrait: app.ui.lastTrait,
+      };
+    })()`);
+    check(afterSpecialUndo.n === 0 && afterSpecialUndo.variant === 'special' && afterSpecialUndo.piece === 'pawn', '悔棋恢复被吃棋子且保留特殊规则');
+    await clickSelector(page1, '#newGame');
+    const retainedSpecial = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      return { variant: app.localGame.variant, pieces: app.localGame.board.flat().filter(Boolean).length, guide: !document.getElementById('traitGuide').hidden };
+    })()`);
+    check(retainedSpecial.variant === 'special' && retainedSpecial.pieces === 32 && retainedSpecial.guide, '特殊模式下新对局保留特殊规则与图鉴');
+    const traitFxCoverage = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      const X = window.Xiangqi;
+      const r = app.renderer;
+      const move = { from: { row: 9, col: 4 }, to: { row: 8, col: 3 }, piece: { type: 'general', side: 'red' }, captured: null };
+      const result = {};
+      for (const type of X.TRAIT_ORDER) {
+        const info = X.TRAITS[type];
+        r.fx = [];
+        r.particles = [];
+        r.playMove(move, { variant: 'special', trait: { type, name: info.name, rule: info.rule, triggered: true } });
+        r.renderFrame(performance.now());
+        result[type] = {
+          kinds: [...new Set(r.fx.map(e => e.kind))],
+          rings: r.fx.filter(e => e.kind === 'ring').length,
+          particles: r.particles.length,
+          animation: Boolean(r.animation),
+        };
+      }
+      r.clearEffects();
+      return result;
+    })()`);
+    const expectedFx = {
+      rook: 'slash', horse: 'bolt', cannon: 'beam', elephant: 'ring',
+      advisor: 'shield', general: 'bolt', pawn: 'slash',
+    };
+    check(Object.keys(traitFxCoverage).length === 7 && Object.keys(expectedFx).every((type) =>
+      traitFxCoverage[type].particles > 0 && traitFxCoverage[type].kinds.includes('flash')
+      && traitFxCoverage[type].kinds.includes(expectedFx[type]) && traitFxCoverage[type].animation), '七类棋子的觉醒特效均能生成对应配色、粒子与专属形态');
+    check(traitFxCoverage.elephant.rings >= 3 && traitFxCoverage.advisor.kinds.includes('shield'), '飞象过河叠加水波环，金钟护卫绘制金色护盾');
+    await clickSelector(page1, '#rulesSwitch button[data-variant="normal"]');
+    const backToNormal = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      return {
+        variant: app.localGame.variant,
+        active: document.querySelector('#rulesSwitch button.active').dataset.variant,
+        guideHidden: document.getElementById('traitGuide').hidden,
+        boardVariant: document.getElementById('boardCard').dataset.variant,
+        pieces: app.localGame.board.flat().filter(Boolean).length,
+      };
+    })()`);
+    check(backToNormal.variant === 'normal' && backToNormal.active === 'normal' && backToNormal.guideHidden && backToNormal.boardVariant === 'normal' && backToNormal.pieces === 32, '切回正常模式隐藏图鉴并重置为经典开局');
+
+    console.log('[16] 联网特殊模式：创建、加入与同步');
+    await clickSelector(page1, '#modeSwitch button[data-mode="online"]');
+    await waitUntil(page1, `!document.getElementById('lobby').hidden`);
+    await clickSelector(page1, '#lobbyRules button[data-variant="special"]');
+    const lobbyChoice = await evaluate(page1, `(() => ({
+      active: document.querySelector('#lobbyRules button.active').dataset.variant,
+      pressed: document.querySelector('#lobbyRules button[data-variant="special"]').getAttribute('aria-pressed'),
+      hint: document.getElementById('lobbyRuleHint').textContent,
+      uiVariant: window.XiangqiApp.onlineUI.getVariant(),
+    }))()`);
+    check(lobbyChoice.active === 'special' && lobbyChoice.pressed === 'true' && lobbyChoice.uiVariant === 'special' && lobbyChoice.hint.includes('神兵觉醒'), '联网大厅可选择神兵觉醒规则');
+    await setValue(page1, '#nickname', '神兵房主');
+    await clickSelector(page1, '#createRoom');
+    await waitUntil(page1, `window.XiangqiApp.ui.onlineRoom !== null`, 10000);
+    const specialOnline = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      return {
+        code: app.ui.onlineRoom.id,
+        variant: app.ui.onlineRoom.game.variant,
+        badgeVariant: document.getElementById('roomRule').dataset.variant,
+        badgeText: document.getElementById('roomRuleText').textContent,
+        rulesHidden: document.getElementById('rulesBar').hidden,
+        buttonsDisabled: [...document.querySelectorAll('#rulesSwitch button')].every(b => b.disabled),
+        guideHidden: document.getElementById('traitGuide').hidden,
+        guideCount: document.querySelectorAll('#traitList .trait-item').length,
+        desc: document.getElementById('rulesDesc').textContent,
+      };
+    })()`);
+    const specialOnlineCode = specialOnline.code;
+    check(specialOnline.variant === 'special' && specialOnline.badgeVariant === 'special' && specialOnline.badgeText.includes('神兵觉醒'), '联网创建房间后显示特殊规则徽章');
+    check(!specialOnline.rulesHidden && specialOnline.buttonsDisabled && !specialOnline.guideHidden && specialOnline.guideCount === 7, '联网特殊房间展示图鉴并锁定规则，不可中途切换');
+    check(specialOnline.desc.includes('本房间已锁定'), '联网房间的规则说明明确提示已锁定');
+    await waitUntil(page1, `document.getElementById('connDot').dataset.status === 'connected'`, 8000);
+
+    await navigate(page2, `${baseUrl}?room=${specialOnlineCode}`);
+    await waitUntil(page2, `!document.getElementById('lobby').hidden`);
+    await setValue(page2, '#nickname', '神兵黑方');
+    await clickSelector(page2, '#joinRoom');
+    await waitUntil(page2, `window.XiangqiApp.ui.onlineRoom !== null`, 10000);
+    await waitUntil(page1, `window.XiangqiApp.ui.onlineRoom && window.XiangqiApp.ui.onlineRoom.players.length === 2`, 8000);
+    await waitUntil(page2, `document.getElementById('connDot').dataset.status === 'connected'`, 8000);
+    const joinedSpecial = await evaluate(page2, `(() => {
+      const app = window.XiangqiApp;
+      return {
+        color: app.online.you.color,
+        flipped: app.renderer.flipped,
+        variant: app.ui.onlineRoom.game.variant,
+        badgeVariant: document.getElementById('roomRule').dataset.variant,
+        badgeText: document.getElementById('roomRuleText').textContent,
+        guideHidden: document.getElementById('traitGuide').hidden,
+        buttonsDisabled: [...document.querySelectorAll('#rulesSwitch button')].every(b => b.disabled),
+        rendererVariant: app.renderer.variant,
+      };
+    })()`);
+    check(joinedSpecial.color === 'black' && joinedSpecial.flipped && joinedSpecial.variant === 'special' && joinedSpecial.rendererVariant === 'special', '加入方沿用特殊规则与星穹棋盘，黑方视角已翻转');
+    check(joinedSpecial.badgeVariant === 'special' && joinedSpecial.badgeText.includes('神兵觉醒') && !joinedSpecial.guideHidden && joinedSpecial.buttonsDisabled, '加入方的房间徽章与图鉴同步，规则只读');
+
+    await clickCell(page1, 6, 0);
+    await clickCell(page1, 6, 1);
+    await waitUntil(page1, `window.XiangqiApp.ui.onlineRoom.game.history.length === 1`, 8000);
+    await waitUntil(page2, `window.XiangqiApp.ui.onlineRoom.game.history.length === 1`, 8000);
+    const onlineSpecialRed = await evaluate(page1, `(() => {
+      const app = window.XiangqiApp;
+      const last = app.ui.onlineRoom.game.history[0];
+      return {
+        notation: last.notation,
+        trait: last.trait,
+        fxKinds: [...new Set(app.renderer.fx.map(e => e.kind))],
+        banner: document.getElementById('traitBanner').classList.contains('show'),
+        bannerText: document.getElementById('traitBanner').textContent,
+      };
+    })()`);
+    const onlineSpecialBlack = await evaluate(page2, `(() => {
+      const app = window.XiangqiApp;
+      const last = app.ui.onlineRoom.game.history[0];
+      return {
+        trait: last && last.trait,
+        animation: Boolean(app.renderer.animation),
+        effects: app.renderer.fx.length + app.renderer.particles.length,
+        banner: document.getElementById('traitBanner').classList.contains('show'),
+        bannerText: document.getElementById('traitBanner').textContent,
+        callout: document.getElementById('skillCallout').textContent,
+      };
+    })()`);
+    check(onlineSpecialRed.trait && onlineSpecialRed.trait.name === '狂战之兵' && onlineSpecialRed.trait.triggered && onlineSpecialRed.fxKinds.includes('slash'), '联网特殊走法在发起方产生专属斩击特效');
+    check(onlineSpecialBlack.trait && onlineSpecialBlack.trait.name === '狂战之兵' && onlineSpecialBlack.effects > 0 && onlineSpecialBlack.banner && onlineSpecialBlack.bannerText.includes('狂战之兵'), '联网对手收到特性并在棋盘播放觉醒特效');
+    check(onlineSpecialBlack.callout.includes('狂战之兵'), '联网对手侧栏同步显示最近觉醒');
+    await sleep(60);
+    await screenshot(page1, '12-online-special.png');
+
     console.log('\n浏览器控制台异常:');
     let exceptionCount = 0;
     for (const page of pages) {

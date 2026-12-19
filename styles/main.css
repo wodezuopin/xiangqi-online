@@ -1334,9 +1334,492 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* ============================ 规则模式 / 神兵觉醒 ============================ */
+
+.rules-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 164, 65, 0.2);
+  background: rgba(8, 6, 4, 0.3);
+}
+
+.rules-bar[hidden],
+.trait-guide[hidden],
+.skill-callout[hidden] {
+  display: none !important;
+}
+
+.rules-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.rules-label {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #a38d6d;
+}
+
+.rules-switch {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 164, 65, 0.18);
+  background: rgba(10, 6, 4, 0.5);
+}
+
+.rules-switch button {
+  padding: 6px 5px;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: #b3a086;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.rules-switch button:hover:not(:disabled) {
+  color: #f4e3c6;
+  background: rgba(255, 240, 210, 0.07);
+}
+
+.rules-switch button.active {
+  color: #fff2db;
+  font-weight: 700;
+  background: linear-gradient(135deg, #b05032, #7e2c21);
+  box-shadow: 0 2px 12px rgba(190, 72, 58, 0.34), inset 0 1px 0 rgba(255, 226, 190, 0.24);
+}
+
+.rules-switch button[data-variant="special"].active {
+  color: #f3f6ff;
+  background: linear-gradient(135deg, #6a4fd0, #2b8fc0);
+  box-shadow: 0 0 16px rgba(106, 149, 255, 0.42), inset 0 1px 0 rgba(230, 244, 255, 0.32);
+}
+
+.rules-switch .spark {
+  color: #ffe49c;
+  font-size: 11px;
+  margin-right: 2px;
+}
+
+.rules-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #a8967e;
+}
+
+.trait-guide {
+  border-radius: 10px;
+  border: 1px solid rgba(126, 162, 255, 0.25);
+  background: linear-gradient(160deg, rgba(38, 36, 86, 0.54), rgba(16, 23, 42, 0.5));
+  overflow: hidden;
+}
+
+.trait-guide summary {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #dfe8ff;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.trait-guide summary::-webkit-details-marker {
+  display: none;
+}
+
+.trait-guide summary::before {
+  content: "✦";
+  margin-right: 6px;
+  color: #ffe49c;
+  text-shadow: 0 0 8px rgba(255, 217, 126, 0.8);
+}
+
+.trait-guide summary em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: #8fa5d5;
+}
+
+.trait-guide summary em::after {
+  content: " ▾";
+  color: #ffdd93;
+}
+
+.trait-guide[open] summary em::after {
+  content: " ▴";
+}
+
+.trait-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trait-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  border-left: 2px solid var(--trait-color);
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.01));
+  line-height: 1.35;
+}
+
+.trait-gem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--trait-color);
+  background: rgba(4, 7, 20, 0.42);
+  color: var(--trait-color);
+  font-family: "KaiTi", "STKaiti", "Kaiti SC", "SimSun", serif;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: 0 0 8px var(--trait-color);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.35);
+}
+
+.trait-item b {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f7ebd0;
+}
+
+.trait-rule {
+  margin-left: auto;
+  text-align: right;
+  font-size: 10.5px;
+  color: #b4bada;
+  line-height: 1.35;
+}
+
+.skill-callout {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px dashed rgba(126, 196, 255, 0.32);
+  background: rgba(54, 66, 130, 0.22);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b8e8ff;
+}
+
+/* 特殊模式棋盘卡：星穹光晕 */
+.board-card[data-variant="special"] {
+  border-color: rgba(126, 158, 255, 0.44);
+  background: linear-gradient(160deg, rgba(68, 82, 205, 0.18), rgba(8, 14, 34, 0.36));
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.5),
+    0 0 48px rgba(88, 128, 255, 0.17),
+    inset 0 1px 0 rgba(185, 220, 255, 0.14);
+}
+
+.board-card[data-variant="special"] #board {
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.44),
+    0 0 26px rgba(88, 150, 255, 0.28);
+}
+
+body:has(.board-card[data-variant="special"]) {
+  background:
+    radial-gradient(1000px 560px at 15% -8%, rgba(93, 74, 219, 0.3), transparent 64%),
+    radial-gradient(900px 560px at 100% 108%, rgba(24, 139, 167, 0.23), transparent 64%),
+    #090d1e;
+}
+
+/* 棋盘中央的技能横幅 */
+.trait-banner {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 190px;
+  max-width: 82%;
+  padding: 8px 24px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--trait-color, #ffd36e);
+  border-left-width: 4px;
+  border-right-width: 4px;
+  background:
+    radial-gradient(130% 160% at 50% 0%, rgba(100, 110, 220, 0.35), transparent 70%),
+    linear-gradient(180deg, rgba(22, 18, 52, 0.94), rgba(14, 10, 20, 0.9));
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.55),
+    0 0 26px rgba(0, 0, 0, 0.35),
+    inset 0 0 22px rgba(255, 255, 255, 0.06);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -14px) scale(0.78);
+  will-change: transform, opacity;
+}
+
+.trait-banner-kicker {
+  font-size: 9px;
+  letter-spacing: 0.32em;
+  color: var(--trait-color, #ffd36e);
+  text-shadow: 0 0 10px var(--trait-color, #ffd36e);
+}
+
+.trait-banner strong {
+  font-family: "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif;
+  font-size: clamp(20px, 4vw, 31px);
+  font-weight: 900;
+  line-height: 1.22;
+  letter-spacing: 0.12em;
+  color: #fff6df;
+  text-shadow: 0 0 14px var(--trait-color, #ffd36e), 0 0 30px rgba(255, 214, 120, 0.35);
+}
+
+.trait-banner small {
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  color: #d8d5ee;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.trait-banner[data-triggered="true"] {
+  top: 22%;
+  padding: 12px 30px 14px;
+  border-width: 2px;
+  border-left-width: 5px;
+  border-right-width: 5px;
+  background:
+    radial-gradient(140% 180% at 50% 0%, rgba(121, 112, 250, 0.44), transparent 72%),
+    linear-gradient(180deg, rgba(22, 18, 52, 0.96), rgba(14, 10, 20, 0.92));
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.6),
+    0 0 46px rgba(0, 0, 0, 0.45),
+    inset 0 0 26px rgba(255, 255, 255, 0.09);
+}
+
+.trait-banner[data-triggered="true"] strong {
+  font-size: clamp(26px, 5vw, 41px);
+}
+
+.trait-banner.show {
+  animation: traitBannerIn 1.05s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.trait-banner[data-triggered="true"].show {
+  animation-duration: 1.5s;
+}
+
+/* 房间规则徽章 */
+.room-rule {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 164, 65, 0.22);
+  background: rgba(217, 164, 65, 0.08);
+  color: #e9c987;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+.room-rule-orb {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(217, 164, 65, 0.2);
+  color: #ffe3a3;
+  font-size: 11px;
+}
+
+.room-rule[data-variant="special"] {
+  color: #cbeeff;
+  border-color: rgba(112, 174, 255, 0.38);
+  background: linear-gradient(90deg, rgba(91, 72, 196, 0.3), rgba(34, 142, 170, 0.13));
+  box-shadow: inset 0 0 16px rgba(98, 150, 255, 0.14);
+}
+
+.room-rule[data-variant="special"] .room-rule-orb {
+  color: #fff2bd;
+  background: radial-gradient(circle at 35% 30%, #9b8cff, #38a9d1);
+  box-shadow: 0 0 10px rgba(125, 172, 255, 0.68);
+  text-shadow: 0 0 6px #fff;
+}
+
+/* 联网大厅：创建房间时选择规则 */
+.lobby-rules {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.lobby-rules legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #b7a58b;
+}
+
+.lobby-rules legend small {
+  margin-left: 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #7f6f5c;
+}
+
+.lobby-rule-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lobby-rule-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 164, 65, 0.23);
+  background: rgba(255, 240, 210, 0.04);
+  color: #d8c6a8;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.lobby-rule-options button:hover:not(:disabled) {
+  border-color: rgba(217, 164, 65, 0.5);
+  background: rgba(255, 240, 210, 0.08);
+}
+
+.lobby-rule-options button b {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.lobby-rule-options button small {
+  font-size: 10.5px;
+  color: #9e8c74;
+}
+
+.lobby-rule-options button.active {
+  color: #fff2d5;
+  border-color: rgba(230, 169, 80, 0.75);
+  background: linear-gradient(135deg, rgba(146, 74, 38, 0.55), rgba(97, 52, 29, 0.4));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.18), 0 0 18px rgba(215, 150, 70, 0.14);
+}
+
+.lobby-rule-options button[data-variant="special"].active {
+  color: #eef8ff;
+  border-color: rgba(130, 179, 255, 0.72);
+  background: linear-gradient(135deg, rgba(73, 60, 169, 0.6), rgba(25, 120, 145, 0.42));
+  box-shadow: inset 0 1px 0 rgba(200, 240, 255, 0.18), 0 0 22px rgba(99, 155, 255, 0.22);
+}
+
+.lobby-rule-options button[data-variant="special"].active small {
+  color: #b7e7ff;
+}
+
+.lobby-rule-hint {
+  margin: 6px 1px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #97856d;
+  letter-spacing: 0.02em;
+}
+
+.lobby-rule-hint[data-variant="special"] {
+  color: #9bd9ff;
+}
+
+.rules-switch button:focus-visible,
+.lobby-rule-options button:focus-visible,
+.trait-guide summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* 夸张的吃子震屏 */
+.board-card.quake {
+  animation: boardQuake 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.board-card.quake-special {
+  animation: boardQuakeHeavy 0.76s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes boardQuake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  10% { transform: translate(-6px, 4px) rotate(-0.55deg) scale(1.002); }
+  22% { transform: translate(7px, -5px) rotate(0.6deg) scale(1.002); }
+  36% { transform: translate(-5px, 3px) rotate(-0.42deg); }
+  52% { transform: translate(4px, -2px) rotate(0.3deg); }
+  70% { transform: translate(-2px, 1px) rotate(-0.15deg); }
+  84% { transform: translate(1px, -0.5px) rotate(0.08deg); }
+}
+
+@keyframes boardQuakeHeavy {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  7% { transform: translate(-10px, 7px) rotate(-1.1deg) scale(1.004); }
+  17% { transform: translate(11px, -8px) rotate(1.15deg) scale(1.004); }
+  28% { transform: translate(-8px, 5px) rotate(-0.85deg); }
+  41% { transform: translate(7px, -4px) rotate(0.68deg); }
+  55% { transform: translate(-5px, 3px) rotate(-0.4deg); }
+  69% { transform: translate(3px, -2px) rotate(0.28deg); }
+  84% { transform: translate(-1.5px, 1px) rotate(-0.1deg); }
+}
+
+@keyframes traitBannerIn {
+  0% { opacity: 0; transform: translate(-50%, -22px) scale(0.68) rotate(-2deg); }
+  11% { opacity: 1; transform: translate(-50%, 0) scale(1.09) rotate(1deg); }
+  21% { transform: translate(-50%, 0) scale(1) rotate(0deg); }
+  73% { opacity: 1; transform: translate(-50%, 0) scale(1.02); }
+  100% { opacity: 0; transform: translate(-50%, -12px) scale(0.96); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .check-flash.show,
   .board-card.shake,
+  .board-card.quake,
+  .board-card.quake-special,
+  .trait-banner.show,
   .result-card,
   .lobby-card,
   .chat-msg,

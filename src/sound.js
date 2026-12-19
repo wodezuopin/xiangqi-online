@@ -108,6 +108,74 @@
       this.noise(0.13, 0.11);
     }
 
+    /** 夸张吃子爆炸：低频冲击 + 碎裂噪声 + 火花高频（power 越大越震撼） */
+    boom(power = 1) {
+      const p = Math.min(1.6, Math.max(0.6, power));
+      this.tone(165, 0.42, { type: 'sine', volume: 0.24 * p, endFreq: 34 });
+      this.tone(92, 0.55, { type: 'triangle', volume: 0.16 * p, endFreq: 40, delay: 0.015 });
+      this.tone(480, 0.17, { type: 'square', volume: 0.055 * p, endFreq: 72 });
+      this.noise(0.32, 0.25 * p);
+      this.noise(0.12, 0.12 * p, 0.075);
+      if (p > 1.15) {
+        this.tone(1450, 0.12, { type: 'sawtooth', volume: 0.035, endFreq: 190, delay: 0.025 });
+        this.tone(2200, 0.2, { type: 'sine', volume: 0.028, endFreq: 520, delay: 0.06 });
+        this.noise(0.24, 0.08, 0.16);
+      }
+    }
+
+    /** 神兵觉醒：按棋子类型播放不同的专属音色 */
+    trait(type, triggered = false) {
+      const v = triggered ? 1 : 0.64;
+      switch (type) {
+        case 'rook':
+          this.tone(1760, 0.09, { type: 'square', volume: 0.03 * v });
+          this.tone(1396, 0.22, { type: 'sawtooth', volume: 0.045 * v, endFreq: 155, delay: 0.025 });
+          this.noise(0.09, 0.06 * v, 0.02);
+          break;
+        case 'horse':
+          [1174.66, 1567.98, 2093, 2637].forEach((freq, i) => {
+            this.tone(freq, 0.15, { type: 'sine', volume: 0.05 * v, delay: i * 0.04 });
+          });
+          this.tone(420, 0.13, { type: 'triangle', volume: 0.035 * v, endFreq: 1300 });
+          break;
+        case 'cannon':
+          this.tone(240, 0.22, { type: 'triangle', volume: 0.09 * v, endFreq: 75 });
+          this.noise(0.14, 0.1 * v);
+          if (!triggered) this.boom(0.75);
+          break;
+        case 'elephant':
+          this.tone(440, 0.26, { type: 'sine', volume: 0.055 * v, endFreq: 880 });
+          this.tone(659.25, 0.36, { type: 'sine', volume: 0.04 * v, delay: 0.07, endFreq: 987 });
+          this.noise(0.18, 0.035 * v, 0.05);
+          break;
+        case 'advisor':
+          [1318.51, 1975.53, 2637].forEach((freq, i) => {
+            this.tone(freq, 0.42, { type: 'sine', volume: (i === 0 ? 0.07 : 0.035) * v, delay: i * 0.085 });
+          });
+          break;
+        case 'general':
+          this.tone(72, 0.55, { type: 'sawtooth', volume: 0.1 * v, endFreq: 42 });
+          this.tone(196, 0.42, { type: 'triangle', volume: 0.07 * v, delay: 0.08 });
+          this.tone(293.66, 0.5, { type: 'sine', volume: 0.05 * v, delay: 0.16 });
+          this.noise(0.34, 0.12 * v);
+          break;
+        case 'pawn':
+          this.tone(196, 0.13, { type: 'sawtooth', volume: 0.045 * v, endFreq: 490 });
+          this.tone(392, 0.18, { type: 'square', volume: 0.03 * v, delay: 0.06, endFreq: 784 });
+          this.noise(0.1, 0.06 * v, 0.04);
+          break;
+        default:
+          break;
+      }
+    }
+
+    /** 切换规则模式：星光上升 */
+    modeSwitch() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        this.tone(freq, 0.24, { type: 'sine', volume: 0.045, delay: i * 0.055 });
+      });
+    }
+
     /** 将军：两声警示 */
     check() {
       this.tone(880, 0.12, { type: 'square', volume: 0.035 });

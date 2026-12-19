@@ -32,7 +32,17 @@
     resultSub: byId('resultSub'),
     resultPrimary: byId('resultPrimary'),
     resultSecondary: byId('resultSecondary'),
+    rulesBar: byId('rulesBar'),
+    rulesSwitch: byId('rulesSwitch'),
+    rulesDesc: byId('rulesDesc'),
+    traitGuide: byId('traitGuide'),
+    traitList: byId('traitList'),
+    skillCallout: byId('skillCallout'),
+    traitBanner: byId('traitBanner'),
+    traitBannerName: byId('traitBannerName'),
+    traitBannerSub: byId('traitBannerSub'),
   };
+  els.rulesButtons = Array.from(els.rulesSwitch.querySelectorAll('button'));
 
   const localGame = new X.Game();
   const renderer = new X.Renderer(els.canvas);
@@ -54,13 +64,14 @@
     lastOnlineInCheck: false,
     lastOnlineChatId: '',
     resultOpen: false,
+    lastTrait: null,
   };
 
   /* ---------------------------- 联网界面回调 ---------------------------- */
 
   const onlineUI = new X.OnlineUI({
-    onCreate: async (name) => {
-      await online.createRoom(name);
+    onCreate: async (name, variant) => {
+      await online.createRoom(name, variant);
       sound.online();
       onlineUI.toast('房间已创建，点击“复制邀请”发给朋友吧', 'success');
     },
@@ -128,7 +139,69 @@
       && online.you.role === 'player' && online.you.color === BLACK;
     renderer.setFlipped(Boolean(isBlackPlayer));
     renderer.draw(game, { selected: ui.selected, targets: ui.targets });
+    renderRulesUI(game);
     renderPanel(game);
+  }
+
+  /** 在侧栏展示规则开关、特性图鉴与最近一次觉醒 */
+  function renderRulesUI(game) {
+    const variant = X.normalizeVariant(game && game.variant);
+    const meta = X.VARIANT_META[variant];
+    const onlineMode = ui.mode === 'online';
+    const special = variant === X.VARIANTS.SPECIAL;
+    const onlineRoom = onlineMode && Boolean(ui.onlineRoom);
+
+    // 联网大厅里规则由大厅的“创建房间”选项决定；进入房间后仍展示规则与图鉴，但锁定不可切换。
+    els.rulesBar.hidden = onlineMode && !onlineRoom;
+    for (const button of els.rulesButtons) {
+      const active = button.dataset.variant === variant;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      button.disabled = onlineMode;
+    }
+    els.boardCard.dataset.variant = variant;
+    els.rulesDesc.textContent = onlineRoom ? `本房间已锁定：${meta.desc}` : meta.desc;
+
+    const showGuide = special && (!onlineMode || onlineRoom);
+    els.traitGuide.hidden = !showGuide;
+    els.skillCallout.hidden = !showGuide;
+    if (showGuide) {
+      const trait = ui.lastTrait;
+      els.skillCallout.textContent = trait
+        ? `最近觉醒：${trait.name} · ${trait.rule}`
+        : '神兵觉醒已开启：走一步，看专属技能特效！';
+    } else {
+      els.skillCallout.textContent = '';
+    }
+
+    if (!onlineMode) {
+      els.hint.textContent = special
+        ? '神兵觉醒：七类棋子都获得额外走法（含斜线、直击、过河等），被将军的判断也同步改变。'
+        : '点击己方棋子选中，再点击绿色标记处落子；点击其他己方棋子可切换选择。';
+    }
+  }
+
+  function buildTraitGuide() {
+    if (!els.traitList) return;
+    els.traitList.textContent = '';
+    for (const type of X.TRAIT_ORDER) {
+      const info = X.TRAITS[type];
+      const item = doc.createElement('li');
+      item.className = 'trait-item';
+      item.dataset.type = type;
+      item.title = info.desc;
+      item.style.setProperty('--trait-color', info.color);
+      const gem = doc.createElement('span');
+      gem.className = 'trait-gem';
+      gem.textContent = info.glyph;
+      const name = doc.createElement('b');
+      name.textContent = info.name;
+      const rule = doc.createElement('span');
+      rule.className = 'trait-rule';
+      rule.textContent = info.rule;
+      item.append(gem, name, rule);
+      els.traitList.append(item);
+    }
   }
 
   function applyModeToDom() {
@@ -140,6 +213,7 @@
     const onlineMode = ui.mode === 'online';
     els.localControls.hidden = onlineMode;
     els.onlineControls.hidden = !onlineMode;
+    els.rulesBar.hidden = onlineMode && !ui.onlineRoom;
     els.hint.textContent = onlineMode
       ? '联网对局由服务器校验每一步；在“聊天”里可与对手交流，中途切到其它模式会退出房间。'
       : '点击己方棋子选中，再点击绿色标记处落子；点击其他己方棋子可切换选择。';
@@ -262,6 +336,9 @@
 
   /* ---------------------------- 特效 ---------------------------- */
 
+  let quakeTimer = null;
+  let bannerTimer = null;
+
   function flashCheck() {
     const flash = els.checkFlash;
     const card = els.boardCard;
@@ -276,10 +353,63 @@
     }, 1250);
   }
 
-  function playMoveEffects(move) {
-    renderer.playMove(move);
-    if (move.captured) sound.capture();
-    else sound.move();
+  function boardQuake(strong = false) {
+    const card = els.boardCard;
+    card.classList.remove('quake', 'quake-special');
+    void card.offsetWidth;
+    card.classList.add(strong ? 'quake-special' : 'quake');
+    global.clearTimeout(quakeTimer);
+    quakeTimer = global.setTimeout(() => {
+      card.classList.remove('quake', 'quake-special');
+    }, strong ? 760 : 560);
+  }
+
+  function showTraitBanner(trait) {
+    if (!els.traitBanner || !trait) return;
+    const info = X.TRAITS[trait.type];
+    if (!info) return;
+    els.traitBanner.dataset.type = trait.type;
+    els.traitBanner.dataset.triggered = trait.triggered ? 'true' : 'false';
+    els.traitBanner.style.setProperty('--trait-color', info.color);
+    els.traitBannerName.textContent = trait.triggered ? `觉醒 · ${trait.name}` : trait.name;
+    els.traitBannerSub.textContent = `${info.glyph} · ${info.rule}`;
+    els.traitBanner.classList.remove('show');
+    void els.traitBanner.offsetWidth;
+    els.traitBanner.classList.add('show');
+    global.clearTimeout(bannerTimer);
+    bannerTimer = global.setTimeout(() => {
+      els.traitBanner.classList.remove('show');
+    }, trait.triggered ? 1500 : 1050);
+    els.skillCallout.textContent = `最近觉醒：${trait.name} · ${trait.rule}`;
+  }
+
+  function clearTraitVisuals() {
+    ui.lastTrait = null;
+    global.clearTimeout(bannerTimer);
+    if (els.traitBanner) els.traitBanner.classList.remove('show');
+    els.boardCard.classList.remove('quake', 'quake-special');
+    if (els.skillCallout) els.skillCallout.textContent = '';
+  }
+
+  function playMoveEffects(move, trait = null, variant = null) {
+    const game = activeGame();
+    const v = X.normalizeVariant(variant || (game && game.variant));
+    const special = v === X.VARIANTS.SPECIAL;
+    const activeTrait = special ? trait : null;
+    renderer.playMove(move, { variant: v, trait: activeTrait });
+    if (activeTrait) {
+      ui.lastTrait = activeTrait;
+      showTraitBanner(activeTrait);
+    }
+    if (move.captured) {
+      const power = special ? (activeTrait && activeTrait.triggered ? 1.55 : 1.4) : 1;
+      sound.boom(power);
+      boardQuake(special);
+    } else {
+      sound.move();
+      if (activeTrait && activeTrait.triggered) boardQuake(true);
+    }
+    if (activeTrait) sound.trait(activeTrait.type, activeTrait.triggered);
   }
 
   function playWinSound(winner) {
@@ -287,8 +417,8 @@
     else sound.win();
   }
 
-  function handleLocalMoveEffects(move) {
-    playMoveEffects(move);
+  function handleLocalMoveEffects(move, trait = null) {
+    playMoveEffects(move, trait, localGame.variant);
     if (localGame.status === 'over') {
       showResult(localGame);
       renderer.celebrate();
@@ -367,7 +497,7 @@
       const result = localGame.play(from, point);
       refresh();
       if (result.ok) {
-        handleLocalMoveEffects(result.move);
+        handleLocalMoveEffects(result.move, result.trait);
         if (ui.mode === 'ai') maybeStartAiTurn();
       }
       return;
@@ -378,7 +508,7 @@
         clearSelection();
       } else {
         ui.selected = { row: point.row, col: point.col };
-        ui.targets = X.Rules.legalMovesFrom(game.board, point.row, point.col);
+        ui.targets = X.Rules.legalMovesFrom(game.board, point.row, point.col, game.variant);
         sound.tick();
       }
       refresh();
@@ -447,7 +577,7 @@
       if (move) result = localGame.play(move.from, move.to);
       clearSelection();
       refresh();
-      if (result && result.ok) handleLocalMoveEffects(result.move);
+      if (result && result.ok) handleLocalMoveEffects(result.move, result.trait);
     }, 450);
   }
 
@@ -457,6 +587,7 @@
     localGame.reset();
     clearSelection();
     hideResult();
+    clearTraitVisuals();
     renderer.clearEffects();
     refresh();
   }
@@ -471,7 +602,28 @@
     }
     clearSelection();
     hideResult();
+    clearTraitVisuals();
+    renderer.clearEffects();
     refresh();
+  }
+
+  /** 本地/人机切换规则：重新开局，联网房间的规则由房主创建时决定 */
+  function setLocalVariant(variant) {
+    if (ui.mode === 'online') return;
+    const next = X.normalizeVariant(variant);
+    if (next === localGame.variant) return;
+    if (localGame.history.length > 0 && localGame.status === 'playing') {
+      if (!global.confirm('切换规则会重新开局，当前棋局进度将清空。确定切换吗？')) return;
+    }
+    cancelAiTimer();
+    clearSelection();
+    hideResult();
+    clearTraitVisuals();
+    localGame.setVariant(next);
+    renderer.clearEffects();
+    sound.modeSwitch();
+    refresh();
+    if (ui.mode === 'ai') maybeStartAiTurn();
   }
 
   /* ---------------------------- 联网状态 ---------------------------- */
@@ -507,11 +659,12 @@
       ui.targets = [];
       ui.pendingMove = false;
       hideResult();
+      clearTraitVisuals();
       renderer.clearEffects();
     } else {
       if (game.history.length > prevHistory) {
         const entry = game.history[game.history.length - 1];
-        if (entry && entry.move) playMoveEffects(entry.move);
+        if (entry && entry.move) playMoveEffects(entry.move, entry.trait, game.variant);
         clearSelection();
       }
       if (game.status === 'over' && !wasOver) {
@@ -526,6 +679,7 @@
       }
       if (game.status === 'playing' && game.history.length === 0 && wasOver) {
         hideResult();
+        clearTraitVisuals();
         renderer.clearEffects();
       }
       if (newChat && lastChat && !lastChat.system && you && lastChat.playerId !== you.playerId) {
@@ -553,6 +707,7 @@
     ui.pendingMove = false;
     resetOnlineTracking();
     hideResult();
+    clearTraitVisuals();
     onlineUI.setConnection('idle');
     onlineUI.setRoom(null, null);
     if (ui.mode === 'online') {
@@ -601,6 +756,7 @@
     resetOnlineTracking();
     resetOnlineView();
     hideResult();
+    clearTraitVisuals();
     renderer.clearEffects();
     clearUrlRoom();
     if (toLocal) {
@@ -671,6 +827,7 @@
     cancelAiTimer();
     clearSelection();
     hideResult();
+    clearTraitVisuals();
     ui.mode = mode;
     if (mode === 'online') {
       applyModeToDom();
@@ -725,6 +882,9 @@
   for (const button of els.modeButtons) {
     button.addEventListener('click', () => switchMode(button.dataset.mode));
   }
+  for (const button of els.rulesButtons) {
+    button.addEventListener('click', () => setLocalVariant(button.dataset.variant));
+  }
 
   doc.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
@@ -738,6 +898,7 @@
 
   function bootstrap() {
     updateSoundButton();
+    buildTraitGuide();
     const params = new URLSearchParams(global.location.search);
     const roomParam = (params.get('room') || '').trim().toUpperCase();
     if (roomParam) {
@@ -761,6 +922,7 @@
     onlineUI,
     sound,
     startNewGame,
+    setLocalVariant,
   };
 
   bootstrap();
