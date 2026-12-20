@@ -114,6 +114,19 @@ function handleStream(req, res, room, member) {
   res.on('error', close);
 }
 
+/**
+ * 允许纯静态页面（例如托管在 GitHub Pages 的前端）跨域调用联网接口。
+ * 身份校验走请求体/查询参数里的房间凭证，不依赖 Cookie，所以直接反射 Origin 即可。
+ */
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  if (origin) res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Max-Age', '600');
+}
+
 function createServer() {
   const manager = new RoomManager(X);
 
@@ -127,6 +140,13 @@ function createServer() {
 
     if (!url.pathname.startsWith('/api/')) {
       return serveStatic(req, res, url.pathname, ROOT);
+    }
+
+    applyCors(req, res);
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
     }
 
     const parts = url.pathname.split('/').filter(Boolean);

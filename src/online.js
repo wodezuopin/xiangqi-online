@@ -5,6 +5,25 @@
   const STORAGE_PREFIX = 'xq.room.';
   const LAST_ROOM_KEY = 'xq.lastRoom';
 
+  /**
+   * 联网后端地址解析：
+   * - window.XQ_API_BASE 留空 = 与页面同源（本地 node server.js 或自带后端的托管）。
+   * - 页面托管在纯静态站点（如 GitHub Pages）时，在 index.html 里把它设为外部 Node 后端地址。
+   * - 若后端访问接口需要 sharecode（WorkBuddy 分享托管），用 window.XQ_API_SHARE_CODE 指定，
+   *   会自动附加到所有接口请求（含 SSE 订阅）。
+   */
+  function apiBase() {
+    return typeof global.XQ_API_BASE === 'string' ? global.XQ_API_BASE.trim().replace(/\/+$/, '') : '';
+  }
+
+  function apiUrl(path, params) {
+    const search = new URLSearchParams(params || {});
+    const shareCode = typeof global.XQ_API_SHARE_CODE === 'string' ? global.XQ_API_SHARE_CODE.trim() : '';
+    if (shareCode) search.set('sharecode', shareCode);
+    const query = search.toString();
+    return apiBase() + path + (query ? `?${query}` : '');
+  }
+
   function makeId() {
     if (global.crypto && typeof global.crypto.randomUUID === 'function') {
       return global.crypto.randomUUID();
@@ -52,7 +71,7 @@
     async request(path, body, options = {}) {
       let response;
       try {
-        response = await fetch(path, {
+        response = await fetch(apiUrl(path), {
           method: options.method || 'POST',
           headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -60,7 +79,7 @@
           cache: 'no-store',
         });
       } catch {
-        const error = new Error('无法连接服务器，请确认已运行 node server.js');
+        const error = new Error('无法连接联网服务器，请确认后端服务已启动');
         error.code = 'network';
         throw error;
       }
@@ -179,7 +198,7 @@
         playerId: this.you.playerId,
         token: this.you.token,
       });
-      const stream = new EventSource(`/api/rooms/${encodeURIComponent(this.room.id)}/stream?${query}`);
+      const stream = new EventSource(apiUrl(`/api/rooms/${encodeURIComponent(this.room.id)}/stream`, query));
       this.stream = stream;
 
       stream.addEventListener('room', (event) => {
@@ -228,7 +247,7 @@
         });
         try {
           const response = await fetch(
-            `/api/rooms/${encodeURIComponent(this.room.id)}/state?${query}`,
+            apiUrl(`/api/rooms/${encodeURIComponent(this.room.id)}/state`, query),
             { cache: 'no-store' },
           );
           const data = await response.json().catch(() => ({}));

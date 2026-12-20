@@ -154,6 +154,17 @@ node server.js
 
 > **公网使用提示**：默认服务是明文 HTTP，没有账号体系，只有房间码和随机令牌做访问控制。适合在家庭局域网或通过可信隧道/带 HTTPS 的反向代理与朋友对战；不要把未加密端口直接暴露给不可信网络。本机防火墙放行 3000 端口后，同一局域网的设备才能通过终端打印的局域网地址访问。
 
+### 纯静态托管 + 外部 Node 后端（如 GitHub Pages）
+
+GitHub Pages 只托管静态文件、跑不了 `server.js`，页面上的 `/api` 请求会没有后端。要让它也能联网对战，把后端放到任意能运行 Node 的地方即可：
+
+1. 后端照常启动：`node server.js`（或托管平台自动执行 `npm start`，监听注入的 `PORT`、绑定 `0.0.0.0`）。服务端已内置跨域 CORS 响应头与 `OPTIONS` 预检，任意来源的静态页面都能调用 `/api` 与 SSE 订阅。
+2. 在前端指定后端地址（`index.html` 头部配置脚本）：
+   - `window.XQ_API_BASE`：后端地址前缀，例如 `https://my-xiangqi.onrender.com`；留空或未设置 = 与页面同源。
+   - `window.XQ_API_SHARE_CODE`：仅当后端是带分享码的托管（如 WorkBuddy 分享域名）时填写，会自动附带到所有接口请求和 SSE 订阅。
+   当前 `index.html` 已内置：当页面托管在 `*.github.io` / `*.pages.dev` / `*.gitlab.io` 时，自动指向 `https://xiangqi-online-64607.app.workbuddy.host` 并附带分享码；换后端只需改那两行。
+3. 邀请链接仍基于当前页面地址生成（`?room=房间号`），朋友打开静态页面后，接口请求自动发往外部后端。
+
 ### 界面预览
 
 | 联网等待与房间卡片 | 聊天与棋盘同步 |
