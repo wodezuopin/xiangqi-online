@@ -162,8 +162,15 @@ GitHub Pages 只托管静态文件、跑不了 `server.js`，页面上的 `/api`
 2. 在前端指定后端地址（`index.html` 头部配置脚本）：
    - `window.XQ_API_BASE`：后端地址前缀，例如 `https://my-xiangqi.onrender.com`；留空或未设置 = 与页面同源。
    - `window.XQ_API_SHARE_CODE`：仅当后端是带分享码的托管（如 WorkBuddy 分享域名）时填写，会自动附带到所有接口请求和 SSE 订阅。
-   当前 `index.html` 已内置：当页面托管在 `*.github.io` / `*.pages.dev` / `*.gitlab.io` 时，自动指向 `https://xiangqi-online-64607.app.workbuddy.host` 并附带分享码；换后端只需改那两行。
+   当前 `index.html` 已内置：当页面托管在 `*.github.io` / `*.pages.dev` / `*.gitlab.io` 时，自动指向 `https://xiangqi-online-new.app.workbuddy.host` 并附带分享码；换后端只需改那两行。
 3. 邀请链接仍基于当前页面地址生成（`?room=房间号`），朋友打开静态页面后，接口请求自动发往外部后端。
+4. **状态轮询兜底**：有些静态托管/分享网关会缓冲 SSE，浏览器只收到第一条事件。`OnlineClient` 在 SSE 连接成功后同时每约 1 秒查询一次 `/state`，只有 `version` 更新才应用快照；它不会重复触发同一事件，退出/重连时自动停止。原生 SSE 能正常推送时两者也能共存。
+
+### 公网访问
+
+- GitHub Pages 公开站点：<https://wodezuopin.github.io/xiangqi-online/>（`main` 根目录，静态前端 + 上述外部后端；联网房间、SSE、跨域已配置）。
+- 站点带 `robots.txt`、`sitemap.xml`、`canonical`、`description`、JSON-LD；支持 HTTP 与手机访问。
+- 公网后端使用带分享码的托管地址；端口、域名或部署环境变化时，修改 `index.html` 头部 `XQ_API_BASE` / `XQ_API_SHARE_CODE` 并重新发布即可。
 
 ### 界面预览
 

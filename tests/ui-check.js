@@ -551,6 +551,8 @@ async function main() {
     check(roomInfo.url.includes('room=' + roomCode), '地址栏应带上房间邀请参数');
     await waitUntil(page1, `document.getElementById('connDot').dataset.status === 'connected'`, 8000);
     check(true, '红方 SSE 已连接');
+    check(await evaluate(page1, `window.XiangqiApp.online.statePolling === true && typeof window.XiangqiApp.online.pollTimer === 'number'`),
+      'SSE 连接后同时启用状态轮询兜底，兼容会缓冲事件流的托管代理');
     const invite = await evaluate(page1, `(() => {
       const app = window.XiangqiApp;
       return {

@@ -44,6 +44,8 @@
       this.stream = null;
       this.listeners = new Map();
       this.probeTimer = null;
+      this.pollTimer = null;
+      this.statePolling = false;
     }
 
     on(event, handler) {
@@ -216,6 +218,9 @@
           this.probeTimer = null;
         }
         this.setStatus('connected');
+        // 一些静态托管/分享网关会缓冲 SSE，只把第一条事件送给浏览器。
+        // 连接成功后同时定时查询 state（只取 version 更新的快照），保证联网走子仍能同步。
+        this.startStatePolling(stream);
       };
       stream.onerror = () => {
         if (this.stream !== stream) return;
@@ -229,11 +234,55 @@
         clearTimeout(this.probeTimer);
         this.probeTimer = null;
       }
+      if (this.pollTimer) {
+        clearTimeout(this.pollTimer);
+        this.pollTimer = null;
+      }
+      this.statePolling = false;
       if (this.stream) {
         const stream = this.stream;
         this.stream = null;
         stream.close();
       }
+    }
+
+    /**
+     * SSE 之外的轻量兜底：约每秒读取一次房间 state，收到更新后的快照才触发 room。
+     * 仅对触发本次连接的这个 stream 生效，防止退出/重建房间后旧请求串到新房间。
+     */
+    startStatePolling(stream) {
+      if (this.pollTimer) {
+        clearTimeout(this.pollTimer);
+        this.pollTimer = null;
+      }
+      this.statePolling = true;
+      const tick = async () => {
+        this.pollTimer = null;
+        if (this.stream !== stream || !this.room || !this.you) return;
+        const roomId = this.room.id;
+        const query = new URLSearchParams({
+          playerId: this.you.playerId,
+          token: this.you.token,
+        });
+        try {
+          const response = await fetch(
+            apiUrl(`/api/rooms/${encodeURIComponent(roomId)}/state`, query),
+            { cache: 'no-store' },
+          );
+          const data = await response.json().catch(() => ({}));
+          if (this.stream !== stream) return;
+          if (response.status === 404 || response.status === 401) {
+            this.closeStream();
+            this.emit('expired', data.error || '房间已失效，请重新创建或加入');
+            return;
+          }
+          if (response.ok && data.room) this.applyRoom(data.room);
+        } catch {
+          /* 暂时断网：继续下一次轮询，EventSource 也会自动重连 */
+        }
+        if (this.stream === stream) this.pollTimer = global.setTimeout(tick, 1000);
+      };
+      this.pollTimer = global.setTimeout(tick, 700);
     }
 
     scheduleProbe() {
